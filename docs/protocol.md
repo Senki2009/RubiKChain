@@ -96,3 +96,11 @@ The new `rubik/*/v1` domains deliberately separate this chain from earlier brand
 builds. Demo chain ID changed to 2026103102. Old databases and signed transactions
 are not migrated. Mempool policies in node.md are local admission policies, not
 new block validity rules. Valid blocks need not follow local fee ordering.
+
+## Peer transport
+
+P2P uses `/rubik/sync/1` JSON request/response over libp2p TCP/Noise/Yamux.
+Genesis identity and ancestry are checked on exchange; peers cannot supply a
+trusted state snapshot or trusted chainwork. See [network.md](network.md) for
+framing, batch and peer limits. This transport addition does not change the
+RubiKChain v1 ledger format or require a new database.

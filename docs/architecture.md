@@ -55,22 +55,24 @@ Expose only real chain data in the explorer. Reproduce with Docker Compose.
 | PoW | Work validation, bounded mining, forks, reorg and restart tests | Implemented; see testing.md |
 | Mempool/node | Nonce reservations, fee ordering, reorg recovery, lifecycle | Implemented; see node.md |
 | Wallet | Secure key generation and encrypted key files | Planned |
-| P2P | libp2p gossip + bounded ancestor requests; three-process partition/rejoin | Planned |
+| P2P | libp2p bounded pull exchange, reconnect, fork sync, three-process test | Implemented for localhost; see network.md |
 | API/explorer | Axum REST and Next.js real-data views with error/offline states | Planned |
 | Deployment | Docker Compose, CI integration flows, fuzz campaigns and benchmarks | Planned; core CI exists |
 
-## Network design to implement
+## Network implementation
 
-Tokio command loop with one ledger writer; libp2p Noise/Yamux, bootstrap peers
-and optional mDNS; Gossipsub announcements and bounded request-response fetches.
-Handshake binds version, chain ID and genesis. Validate parents first, never trust
-reported work. The current actor already discards stale candidates and revalidates disconnected
-transactions after reorg; connect the future network adapters to its bounded handle.
+libp2p 0.56, TCP/Noise/Yamux, optional LAN mDNS and configured bootstrap addresses.
+Periodic request/response exchanges propagate transactions and canonical block
+batches. This deliberately replaces the earlier planned Gossipsub-first design
+with a small bounded anti-entropy protocol. Notifications/gossip can be added as
+an optimization without changing block validity rules.
 
-Initial budgets to test: 1 MiB message, at most 128 queued commands, 10-second fetch
-timeout, per-peer request/byte budgets, bounded in-flight blocks and capped peers.
-Add total history/branch admission budgets before exposing easy PoW to strangers.
-The current in-process graph intentionally has no orphan queue or pruning.
+The node actor polls its Swarm alongside mining and local commands. Requests bind
+genesis and a block locator; responses import contiguous verified blocks against
+their parent state. A per-peer cursor supports side-branch catch-up beyond one
+batch. Nonces/pool are reconciled and mining candidates reset on canonical change.
+See [wire limits, retry policy and peer protections](network.md). Neither a public
+network security claim nor an unlimited-resource service is implied.
 
 ## Remaining risks and future upgrades
 

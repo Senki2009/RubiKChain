@@ -22,6 +22,8 @@ fn config(dir: &std::path::Path) -> Config {
         pool_bytes: 100_000,
         queue_capacity: 8,
         stop_after_blocks: None,
+        network: None,
+        run_for_ms: None,
     }
 }
 fn transfer() -> Transaction {

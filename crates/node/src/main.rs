@@ -10,6 +10,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .with_writer(std::io::stderr)
         .init();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "init-testnet") && args.len() == 2 {
+        return init_testnet(&args[1]);
+    }
     if args.first().is_some_and(|s| s == "init-demo") && args.len() == 2 {
         return init_config(&args[1]);
     }
@@ -17,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         return run(&args[1], &args[2..]).await;
     }
     if args.len() != 2 || args[0] != "demo" {
-        return Err("usage: rubik-node demo <database.redb> | init-demo <config.json> | run <config.json> [signed-transfer.json ...]".into());
+        return Err("usage: rubik-node demo <database.redb> | init-demo <config.json> | init-testnet <new-directory> | run <config.json> [signed-transfer.json ...]".into());
     }
     let alice = SigningKey::from_bytes(&[1; 32]);
     let bob = SigningKey::from_bytes(&[2; 32]).verifying_key().to_bytes();
@@ -65,23 +68,7 @@ fn read_bounded(path: &str, max: u64) -> Result<Vec<u8>, Box<dyn std::error::Err
 
 fn init_config(path: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     use std::io::Write;
-    let alice = SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes();
-    let config = rubik_node::Config {
-        database: "rubik-node.redb".into(),
-        genesis: Genesis {
-            chain_id: 2026103102,
-            difficulty_bits: 8,
-            allocations: vec![(alice, 1_000_000)],
-        },
-        miner: SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes(),
-        mining: true,
-        tick_ms: 100,
-        hashes_per_tick: 256,
-        pool_entries: 1024,
-        pool_bytes: 1_048_576,
-        queue_capacity: 32,
-        stop_after_blocks: Some(2),
-    };
+    let config = demo_config();
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -129,5 +116,74 @@ async fn run(
         }
     };
     println!("{}", serde_json::to_string(&status)?);
+    Ok(())
+}
+
+fn demo_config() -> rubik_node::Config {
+    let alice = SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes();
+    rubik_node::Config {
+        database: "rubik-node.redb".into(),
+        genesis: Genesis {
+            chain_id: 2026103102,
+            difficulty_bits: 8,
+            allocations: vec![(alice, 1_000_000)],
+        },
+        miner: SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes(),
+        mining: true,
+        tick_ms: 100,
+        hashes_per_tick: 256,
+        pool_entries: 1024,
+        pool_bytes: 1_048_576,
+        queue_capacity: 32,
+        stop_after_blocks: Some(2),
+        network: None,
+        run_for_ms: None,
+    }
+}
+
+fn init_testnet(directory: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Refuse to overwrite any existing directory or its node databases.
+    std::fs::create_dir(directory)?;
+    for index in 0..3 {
+        let mut config = demo_config();
+        config.database = format!("node{}.redb", index + 1);
+        config.mining = index != 0;
+        config.tick_ms = 1000;
+        config.hashes_per_tick = 1024;
+        config.stop_after_blocks = None;
+        config.miner = SigningKey::from_bytes(&[3 + index as u8; 32])
+            .verifying_key()
+            .to_bytes();
+        config.network = Some(rubik_node::network::NetworkConfig {
+            listen: format!("/ip4/127.0.0.1/tcp/{}", 41001 + index),
+            bootstrap: if index == 0 {
+                vec![]
+            } else {
+                vec!["/ip4/127.0.0.1/tcp/41001".into()]
+            },
+            mdns: false,
+            sync_ms: 500,
+            max_peers: 8,
+        });
+        std::fs::write(
+            std::path::Path::new(directory).join(format!("node{}.json", index + 1)),
+            serde_json::to_vec_pretty(&config)?,
+        )?;
+    }
+    let tx = Transaction::sign(
+        &SigningKey::from_bytes(&[1; 32]),
+        2026103102,
+        SigningKey::from_bytes(&[2; 32]).verifying_key().to_bytes(),
+        100,
+        1,
+        0,
+    );
+    std::fs::write(
+        std::path::Path::new(directory).join("transfer.json"),
+        serde_json::to_vec_pretty(&tx)?,
+    )?;
+    println!(
+        "RubiKChain three-node localhost testnet created; public test allocation, no real assets."
+    );
     Ok(())
 }

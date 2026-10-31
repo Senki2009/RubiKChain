@@ -16,10 +16,10 @@ but permits strategic mining; fixed difficulty is for local tests, not deploymen
 with uncontrolled hashpower. Fees are redistributed; no block subsidy exists.
 
 JSON bounds and per-call mining budgets do not bound total history, account count,
-CPU spent on streams of messages or stored branch snapshots. No network service
-is exposed yet. Before public networking, enforce admission, peer and disk budgets,
+CPU spent on streams of messages or stored branch snapshots. Networking is opt-in and the generated testnet binds localhost only.
+Before public networking, enforce history and disk budgets,
 orphan bounds and load tests. Chunked mining cancellation, a bounded local command
-queue and reorg-aware mempool behavior now exist; these are not peer-abuse controls.
+queue and reorg-aware mempool behavior now exist; network protection is limited to the connection/message/rate bounds in docs/network.md.
 
 Existing protocol databases must not be migrated by silently changing genesis.
 Use a fresh v1 file; old files fail validation and are left intact. Restart tests
@@ -32,3 +32,8 @@ reporting address is not configured.
 Node configuration limits command count, pending serialized bytes and hashing per
 tick. Database I/O and state validation remain synchronous; history and branch
 snapshots remain unbounded. Pending transactions are not durable. See docs/node.md.
+
+P2P uses library-provided Noise authentication/encryption and ephemeral peer keys.
+Genesis mismatch and malformed messages are rejected. Per-peer backoff is not
+Sybil resistance. mDNS is optional and not tested in CI. Easy PoW and unbounded
+branch history still make public adversarial deployment inappropriate.

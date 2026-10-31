@@ -43,6 +43,15 @@ impl Mempool {
     pub fn bytes(&self) -> usize {
         self.bytes
     }
+    /// Deterministic sender/nonce pages for bounded peer exchange.
+    pub fn page(&self, offset: usize, limit: usize) -> Vec<Transaction> {
+        self.entries
+            .values()
+            .skip(offset)
+            .take(limit)
+            .cloned()
+            .collect()
+    }
 
     pub fn insert(&mut self, tx: Transaction, ledger: &Ledger) -> Result<Hash, PoolError> {
         tx.verify(ledger.chain_id)?;

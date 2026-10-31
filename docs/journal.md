@@ -41,3 +41,16 @@ generation, run, startup signed-transfer files, Ctrl+C and finite mining runs.
 
 Prior PoW GitHub CI passed. Local tests exercise reorg recovery, resource limits,
 process restart and shutdown. P2P, secure wallet lifecycle and HTTP remain planned.
+
+## 2026-10-31 — real peer exchange and recovery
+
+Added libp2p TCP/Noise/Yamux with JSON request/response, bootstrap reconnect and
+optional mDNS. Chose periodic bounded pull exchange rather than Gossipsub for
+the first small network. Added genesis/ancestor checks, frame/batch/peer limits,
+request timeouts and bounded temporary backoff. Per-peer cursors prevent sync
+from repeatedly fetching the first batch of a longer competing branch.
+
+Added three-node TCP tests for transaction relay, mining, observer restart and
+competing histories; a separate test launches three OS processes and a late
+observer. CLI now generates a localhost testnet. No explorer files were edited.
+Protocol v1 and existing RubiKChain databases remain compatible.

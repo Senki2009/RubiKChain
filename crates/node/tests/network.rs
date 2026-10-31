@@ -1,0 +1,239 @@
+use ed25519_dalek::SigningKey;
+use rubik_core::{Block, Genesis, Transaction};
+use rubik_node::{network::NetworkConfig, start, Config, Handle};
+use tokio::time::{sleep, timeout, Duration};
+
+fn config(dir: &std::path::Path, name: &str, seeds: Vec<String>) -> Config {
+    Config {
+        database: dir
+            .join(format!("{name}.redb"))
+            .to_string_lossy()
+            .into_owned(),
+        genesis: Genesis {
+            chain_id: 42,
+            difficulty_bits: 4,
+            allocations: vec![(
+                SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes(),
+                1000,
+            )],
+        },
+        miner: [3; 32],
+        mining: false,
+        tick_ms: 30,
+        hashes_per_tick: 64,
+        pool_entries: 100,
+        pool_bytes: 100_000,
+        queue_capacity: 16,
+        stop_after_blocks: None,
+        run_for_ms: None,
+        network: Some(NetworkConfig {
+            listen: "/ip4/127.0.0.1/tcp/0".into(),
+            bootstrap: seeds,
+            mdns: false,
+            sync_ms: 100,
+            max_peers: 8,
+        }),
+    }
+}
+async fn address(handle: &Handle) -> String {
+    timeout(Duration::from_secs(10), async {
+        loop {
+            if let Some(address) = handle.status().await.unwrap().listen_addresses.first() {
+                return address.clone();
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+async fn wait_tip(handle: &Handle, tip: rubik_core::Hash) {
+    timeout(Duration::from_secs(15), async {
+        loop {
+            if handle.status().await.unwrap().tip == tip {
+                return;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .expect("node failed to synchronize tip");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn three_nodes_relay_transfer_mine_and_recover_restarted_observer() {
+    let dir = tempfile::tempdir().unwrap();
+    let a_cfg = config(dir.path(), "a", vec![]);
+    let (a, a_task) = start(a_cfg).unwrap();
+    let seed = address(&a).await;
+    let mut b_cfg = config(dir.path(), "b", vec![seed.clone()]);
+    b_cfg.mining = true;
+    let (b, b_task) = start(b_cfg).unwrap();
+    let c_cfg = config(dir.path(), "c", vec![seed]);
+    let (c, c_task) = start(c_cfg.clone()).unwrap();
+    let tx = Transaction::sign(&SigningKey::from_bytes(&[1; 32]), 42, [2; 32], 10, 1, 0);
+    a.submit(serde_json::to_vec(&tx).unwrap()).await.unwrap();
+    timeout(Duration::from_secs(15), async {
+        loop {
+            if c.account([2; 32])
+                .await
+                .unwrap()
+                .is_some_and(|account| account.balance == 10)
+            {
+                break;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .expect("transaction did not reach miner and observer");
+    b.set_mining(false).await.unwrap();
+    let tip = b.status().await.unwrap().tip;
+    wait_tip(&a, tip).await;
+    wait_tip(&c, tip).await;
+    assert_eq!(
+        a.status().await.unwrap().state_root,
+        c.status().await.unwrap().state_root
+    );
+    c.shutdown().await.unwrap();
+    c_task.await.unwrap().unwrap();
+    drop(c);
+    let height = b.status().await.unwrap().height;
+    b.set_mining(true).await.unwrap();
+    timeout(Duration::from_secs(10), async {
+        while b.status().await.unwrap().height < height + 35 {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    b.set_mining(false).await.unwrap();
+    let final_status = b.status().await.unwrap();
+    wait_tip(&a, final_status.tip).await;
+    let (c, c_task) = start(c_cfg).unwrap();
+    wait_tip(&c, final_status.tip).await;
+    assert_eq!(
+        c.status().await.unwrap().state_root,
+        final_status.state_root
+    );
+    assert_eq!(c.account([2; 32]).await.unwrap().unwrap().balance, 10);
+    for handle in [&a, &b, &c] {
+        handle.shutdown().await.unwrap();
+    }
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+    c_task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sync_longer_competing_branch_progresses_past_first_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let a_cfg = config(dir.path(), "fork_a", vec![]);
+    let mut b_cfg = config(dir.path(), "fork_b", vec![]);
+    for (cfg, count, miner) in [(&a_cfg, 20, [4; 32]), (&b_cfg, 38, [5; 32])] {
+        let mut store = rubik_storage::ChainStore::open(&cfg.database, &cfg.genesis).unwrap();
+        for _ in 0..count {
+            let mut block = Block::candidate(store.ledger(), miner, vec![]).unwrap();
+            block.mine(100_000).unwrap();
+            store.append(&block).unwrap();
+        }
+    }
+    let (a, a_task) = start(a_cfg).unwrap();
+    b_cfg.network.as_mut().unwrap().bootstrap = vec![address(&a).await];
+    let (b, b_task) = start(b_cfg).unwrap();
+    let best = b.status().await.unwrap();
+    wait_tip(&a, best.tip).await;
+    assert_eq!(a.status().await.unwrap().chainwork, 38 * 16);
+    a.shutdown().await.unwrap();
+    b.shutdown().await.unwrap();
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn incompatible_genesis_is_disconnected_without_importing_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, a_task) = start(config(dir.path(), "good", vec![])).unwrap();
+    let mut bad = config(dir.path(), "bad", vec![address(&a).await]);
+    bad.genesis.chain_id = 43;
+    let (b, b_task) = start(bad).unwrap();
+    timeout(Duration::from_secs(10), async {
+        loop {
+            if a.status().await.unwrap().rejected_messages > 0
+                || b.status().await.unwrap().rejected_messages > 0
+            {
+                break;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(a.status().await.unwrap().height, 0);
+    assert_eq!(b.status().await.unwrap().height, 0);
+    a.shutdown().await.unwrap();
+    b.shutdown().await.unwrap();
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_live_miners_and_observer_converge_after_mining_is_paused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg_a = config(dir.path(), "miner_a", vec![]);
+    cfg_a.mining = true;
+    cfg_a.miner = [4; 32];
+    let (a, a_task) = start(cfg_a).unwrap();
+    let seed = address(&a).await;
+    let mut cfg_b = config(dir.path(), "miner_b", vec![seed.clone()]);
+    cfg_b.mining = true;
+    cfg_b.miner = [5; 32];
+    let (b, b_task) = start(cfg_b).unwrap();
+    let (c, c_task) = start(config(dir.path(), "observer", vec![seed])).unwrap();
+    timeout(Duration::from_secs(10), async {
+        while a.status().await.unwrap().height < 8 || b.status().await.unwrap().height < 8 {
+            sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .unwrap();
+    a.set_mining(false).await.unwrap();
+    b.set_mining(false).await.unwrap();
+    timeout(Duration::from_secs(15), async {
+        loop {
+            let sa = a.status().await.unwrap();
+            let sb = b.status().await.unwrap();
+            let sc = c.status().await.unwrap();
+            if sa.tip == sb.tip && sb.tip == sc.tip {
+                assert_eq!(sa.state_root, sb.state_root);
+                assert_eq!(sb.state_root, sc.state_root);
+                break;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .expect("miners did not converge");
+    for handle in [&a, &b, &c] {
+        handle.shutdown().await.unwrap();
+    }
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+    c_task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn occupied_listen_port_fails_instead_of_running_silently_offline() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut cfg = config(dir.path(), "occupied", vec![]);
+    cfg.network.as_mut().unwrap().listen =
+        format!("/ip4/127.0.0.1/tcp/{}", socket.local_addr().unwrap().port());
+    if let Ok((_handle, task)) = start(cfg) {
+        assert!(timeout(Duration::from_secs(5), task)
+            .await
+            .expect("listener failure not propagated")
+            .unwrap()
+            .is_err());
+    }
+}

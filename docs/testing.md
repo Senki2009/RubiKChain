@@ -6,8 +6,9 @@ On Windows x86_64, Rust 1.99.1 GNU with the local WinLibs MinGW linker:
 
 * `cargo fmt --all -- --check`: passed.
 * `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
-* `cargo test --workspace --locked`: passed, 39 unit/integration/property tests
-  (15 ledger, 7 PoW/branch, 5 mempool, 4 storage, 2 actor unit and 6 lifecycle tests), zero failures.
+* `cargo test --workspace --locked`: passed, 47 unit/integration/property tests
+  (15 ledger, 7 PoW/branch, 5 mempool, 4 storage, 4 actor/network unit,
+  6 lifecycle, 5 live-network and 1 three-process test), zero failures.
 * Fuzz target formatting check: passed; fuzz targets were not built or run.
 * Two separate `cargo run --locked -p rubik-node -- demo <fresh-rubik-pow-database.redb>`
   invocations: passed, persisted/replayed heights 1 and 2. Final balances were
@@ -92,6 +93,35 @@ network throughput. No performance numbers are claimed by this repository.
 
 ## Outstanding validation
 
-Multi-node propagation, partition recovery, consensus safety/liveness, API and
-browser flows, Docker deployment, sustained fuzz campaigns, crash/power-loss
-fault injection and benchmarks belong to future milestones.
+Public/adversarial network testing, sustained partition/churn and load campaigns,
+API/browser flows, Docker deployment, sustained fuzz campaigns, crash/power-loss
+fault injection and benchmarks remain outstanding.
+
+
+## P2P verification - 2026-10-31
+
+Local checks passed with libp2p 0.56.0. Live TCP/Noise tests establish three nodes,
+relay a signed transfer to a miner, and compare canonical roots. An observer is
+stopped, the chain advances by at least 35 blocks, and the observer restarts and
+catches up. A competing 38-block branch replaces a 20-block branch, proving that
+per-peer sync cursors progress past the 16-block batch limit.
+
+Two live miners and one observer converge after mining is paused. Different
+genesis nodes are disconnected without importing history. An occupied listener
+port reports failure instead of leaving a silently disconnected process. Codec
+and response tests reject oversized/malformed JSON, unexpected genesis, invalid
+work, noncontiguous ancestry and excessive block counts.
+
+The process integration test starts THREE separate rubik-node executables with
+separate redb databases. One accepts a fixture transfer, another mines, and the
+third starts after the miner has stopped. The live observer relays the history
+to the late observer; all persisted account roots and transfer balances agree,
+and both observers agree on the tip. A miner's final empty block may not have
+been delivered before its exit, so this process test does not require its final
+tip to equal the observers' tip. Exact three-node tip equality is checked by the
+live paused-miner test. Tests clean up child processes on failure.
+
+`init-testnet` was also executed and produced three configs plus the signed
+fixture transfer. No background network was left running. mDNS/LAN multicast
+and OS-level Ctrl+C delivery were not automated. These tests do not establish
+Byzantine security, production throughput or behavior under unlimited peer churn.

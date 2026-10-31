@@ -48,3 +48,13 @@ Status has actual tip, height, chainwork and pending counts. These are Rust-loca
 interfaces, not HTTP routes. `rubik_core::mempool::Mempool` validates/reserves
 pending transfers, selects executable fee-prioritized transfers, and reconciles
 against the canonical state after reorg.
+
+## P2P milestone
+
+`init-testnet <new-directory>` generates three localhost configs and a signed
+fixture transfer. Optional `network` enables libp2p; `run_for_ms` bounds process
+lifetime. `Handle::account(address)` reads the canonical account and
+`set_mining(bool)` pauses/resumes mining without closing network connections.
+Status adds state_root, verified peer count, listen_addresses, ephemeral peer_id
+and rejected_messages. [P2P protocol and limits](network.md). HTTP routes remain
+planned; none of these handles is an unauthenticated HTTP service.

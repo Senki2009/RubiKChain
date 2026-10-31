@@ -1,4 +1,4 @@
-//! Single-writer local node actor. Network adapters will use the same bounded handle.
+//! Single-writer node actor; local commands and libp2p share consensus validation.
 use rubik_core::{mempool::Mempool, Address, Block, Genesis, Hash, Transaction};
 use rubik_storage::ChainStore;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ use tokio::{
 };
 
 type Reply<T> = oneshot::Sender<Result<T, String>>;
+pub mod network;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,11 +24,18 @@ pub struct Config {
     pub pool_bytes: usize,
     pub queue_capacity: usize,
     pub stop_after_blocks: Option<u64>,
+    #[serde(default)]
+    pub network: Option<network::NetworkConfig>,
+    #[serde(default)]
+    pub run_for_ms: Option<u64>,
 }
 
 impl Config {
     pub fn validate(&self) -> Result<(), String> {
         self.genesis.ledger().map_err(|e| e.to_string())?;
+        if let Some(network) = &self.network {
+            network.validate()?;
+        }
         if self.database.is_empty()
             || !(10..=60_000).contains(&self.tick_ms)
             || !(1..=4096).contains(&self.hashes_per_tick)
@@ -35,6 +43,9 @@ impl Config {
             || !(4096..=16 * 1024 * 1024).contains(&self.pool_bytes)
             || !(1..=128).contains(&self.queue_capacity)
             || self.stop_after_blocks == Some(0)
+            || self
+                .run_for_ms
+                .is_some_and(|ms| !(100..=86_400_000).contains(&ms))
         {
             return Err("invalid node resource limits".into());
         }
@@ -49,12 +60,19 @@ pub struct Status {
     pub chainwork: u128,
     pub pending: usize,
     pub pending_bytes: usize,
+    pub state_root: Hash,
+    pub peers: usize,
+    pub listen_addresses: Vec<String>,
+    pub peer_id: Option<String>,
+    pub rejected_messages: u64,
 }
 
 enum Command {
     Submit(Vec<u8>, Reply<Hash>),
     Import(Vec<u8>, Reply<Hash>),
     Status(Reply<Status>),
+    Account(Address, Reply<Option<rubik_core::Account>>),
+    Mining(bool, Reply<()>),
     Shutdown(Reply<()>),
 }
 
@@ -88,6 +106,12 @@ impl Handle {
     pub async fn shutdown(&self) -> Result<(), String> {
         self.request(Command::Shutdown).await
     }
+    pub async fn account(&self, address: Address) -> Result<Option<rubik_core::Account>, String> {
+        self.request(|reply| Command::Account(address, reply)).await
+    }
+    pub async fn set_mining(&self, enabled: bool) -> Result<(), String> {
+        self.request(|reply| Command::Mining(enabled, reply)).await
+    }
 }
 
 struct Node {
@@ -104,6 +128,11 @@ impl Node {
             chainwork: ledger.chainwork,
             pending: self.pool.len(),
             pending_bytes: self.pool.bytes(),
+            state_root: ledger.state.root(),
+            peers: 0,
+            listen_addresses: vec![],
+            peer_id: None,
+            rejected_messages: 0,
         }
     }
     fn accept(&mut self, block: &Block) -> Result<Hash, String> {
@@ -169,6 +198,11 @@ pub fn start(config: Config) -> Result<(Handle, JoinHandle<Result<Status, String
         candidate: None,
     };
     let (sender, mut receiver) = mpsc::channel(config.queue_capacity);
+    let mut network = config
+        .network
+        .as_ref()
+        .map(|net| network::Network::new(net, &config.genesis))
+        .transpose()?;
     let task = tokio::spawn(async move {
         let mut tick = tokio::time::interval_at(
             tokio::time::Instant::now() + Duration::from_millis(config.tick_ms),
@@ -176,6 +210,16 @@ pub fn start(config: Config) -> Result<(Handle, JoinHandle<Result<Status, String
         );
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut mined = 0u64;
+        let mut mining = config.mining;
+        let mut network_tick = tokio::time::interval(Duration::from_millis(100));
+        network_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let deadline = async {
+            match config.run_for_ms {
+                Some(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
+                None => std::future::pending::<()>().await,
+            }
+        };
+        tokio::pin!(deadline);
         tracing::info!(
             event = "node_started",
             height = node.store.ledger().height,
@@ -194,11 +238,38 @@ pub fn start(config: Config) -> Result<(Handle, JoinHandle<Result<Status, String
                         let result = rubik_core::wire::block(&bytes).map_err(|e| e.to_string()).and_then(|block| node.accept(&block));
                         let _ = reply.send(result);
                     }
-                    Some(Command::Status(reply)) => { let _ = reply.send(Ok(node.status())); }
+                    Some(Command::Status(reply)) => {
+                        let mut status = node.status();
+                        if let Some(net) = &network { net.decorate(&mut status); }
+                        let _ = reply.send(Ok(status));
+                    }
+                    Some(Command::Account(address, reply)) => {
+                        let _ = reply.send(Ok(node.store.ledger().state.0.get(&address).cloned()));
+                    }
+                    Some(Command::Mining(enabled, reply)) => {
+                        mining = enabled;
+                        node.candidate = None;
+                        let _ = reply.send(Ok(()));
+                    }
                     Some(Command::Shutdown(reply)) => { let _ = reply.send(Ok(())); break; }
                     None => break,
                 },
-                _ = tick.tick(), if config.mining => {
+                _ = &mut deadline => break,
+                event = async {
+                    match &mut network {
+                        Some(net) => net.next().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    if let Some(net) = &mut network {
+                        net.on_event(event, &mut node);
+                        if let Some(error) = net.take_error() { return Err(error); }
+                    }
+                },
+                _ = network_tick.tick(), if network.is_some() => {
+                    if let Some(net) = &mut network { net.maintain(&node); }
+                },
+                _ = tick.tick(), if mining => {
                     if node.mine_tick(&config)? {
                         mined += 1;
                         if config.stop_after_blocks.is_some_and(|limit| mined >= limit) { break; }
@@ -211,7 +282,11 @@ pub fn start(config: Config) -> Result<(Handle, JoinHandle<Result<Status, String
             height = node.store.ledger().height,
             pending = node.pool.len()
         );
-        Ok(node.status())
+        let mut status = node.status();
+        if let Some(net) = &network {
+            net.decorate(&mut status);
+        }
+        Ok(status)
     });
     Ok((Handle { sender }, task))
 }

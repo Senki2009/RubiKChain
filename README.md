@@ -4,7 +4,7 @@
 
 An original educational Layer-1 blockchain project in Rust. **Current protocol:
 v1, SHA-256 Proof-of-Work with fixed genesis difficulty.** Experimental and
-unsuitable for real-value assets; not yet a multi-node network.
+unsuitable for real-value assets. Supports an experimental multi-node localhost network.
 
 ## Implemented
 
@@ -15,6 +15,7 @@ unsuitable for real-value assets; not yet a multi-node network.
 * redb persistence of all accepted branches, atomic tip updates and verified restart replay.
 * Bounded nonce-aware mempool, fee ordering and reorg transaction recovery.
 * Configurable Tokio node with bounded command queue, chunked mining and graceful shutdown.
+* libp2p TCP/Noise/Yamux peer exchange, bounded block sync and reconnect recovery.
 * Local CLI demos, JSON logs, property/integration tests and Linux/Windows CI configuration.
 
 Miners receive transaction fees only; no subsidy, inflation, timestamps or
@@ -55,7 +56,7 @@ cargo run --locked -p rubik-node -- run node.json
 ```
 
 The generated config stops after two mined blocks. Set `stop_after_blocks` to
-null for continued operation; Ctrl+C shuts down. No HTTP/P2P port is opened yet.
+null for continued operation; Ctrl+C shuts down. P2P is opt-in through `network`; HTTP is not implemented.
 See [node configuration and mempool policy](docs/node.md). Mempool is volatile;
 confirmed history survives restarts.
 
@@ -72,10 +73,28 @@ or overwriting it. Demo chain ID is now 2026103102.
 `crates/storage`: durable branch log and replay. `crates/node`: configurable local process and actor handle.
 `fuzz/`: parser fuzz targets, not yet run in a sustained campaign.
 
-Planned: secure wallet lifecycle, libp2p synchronization, Axum API,
+Planned: secure wallet lifecycle, networking hardening, Axum API,
 Next.js explorer using real chain data, and Docker Compose testnet. PoS and
 hybrid voting are not part of the current roadmap.
 
 [Protocol](docs/protocol.md) · [Architecture and roadmap](docs/architecture.md) ·
 [Testing](docs/testing.md) · [Interfaces](docs/api.md) ·
 [Security](SECURITY.md) · [Journal](docs/journal.md). MIT licensed.
+
+## Three-node network
+
+```sh
+cargo run --locked -p rubik-node -- init-testnet testnet
+```
+
+Run in three terminals:
+
+```sh
+cargo run --locked -p rubik-node -- run testnet/node1.json testnet/transfer.json
+cargo run --locked -p rubik-node -- run testnet/node2.json
+cargo run --locked -p rubik-node -- run testnet/node3.json
+```
+
+[Network tutorial, protocol and limits](docs/network.md). These are real processes
+using TCP/Noise streams. Default testnet binds localhost only. On restarting
+node 1, omit the already-submitted transfer file.
