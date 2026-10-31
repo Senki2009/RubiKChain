@@ -1,121 +1,81 @@
-# Architecture proposal and roadmap
+# CubiKChain architecture and roadmap
 
-## Minimum viable network
-
-The target demonstration is three independently persisted Rust nodes, with two
-registered validators and one observer. A CLI wallet signs a transfer, submits it
-to one node, and the transaction propagates and enters a valid block. All nodes
-converge on its state root. Stop an observer, continue production, restart it,
-and show validated catch-up. The explorer displays these actual blocks, balances,
-validators, and peer observations. Docker Compose must reproduce this flow.
-This is the acceptance target, not functionality already delivered.
+## Current boundaries
 
 ```mermaid
 flowchart LR
-  Wallet[Wallet CLI] --> API[Axum API]
-  Explorer[Next.js explorer] --> API
-  API --> Queue[Bounded node command queue]
-  P2P[libp2p peers] --> Queue
-  Queue --> Node[Single ledger writer]
-  Node --> Pool[Mempool]
-  Node --> Consensus[PoS scheduling and fork choice]
-  Node --> Core[Pure protocol core]
-  Node --> Store[redb atomic storage]
-  Core --> Crypto[Ed25519 and SHA-256]
+  CLI[Local demo] --> Miner[Bounded SHA-256 miner]
+  Miner --> Candidate[Candidate header and transfers]
+  Candidate --> Core[PoW and transaction validation]
+  Core --> Branches[Validated branch snapshots]
+  Branches --> Choice[Maximum work / smallest tip hash]
+  Choice --> State[Canonical account state]
+  Core --> Store[redb arrival log + atomic tip]
+  Store --> Replay[Restart validation and replay]
+  Replay --> Branches
 ```
 
-Only Core, Crypto, Store, and a local CLI demonstration currently exist. Future
-modules are introduced when their behavior and tests are implemented; there are
-no empty service stubs masquerading as running components.
+`cubik-core` contains crypto, transactions, account execution, block formats,
+PoW and the branch graph. `cubik-storage` owns the graph and database; only valid
+blocks enter the durable arrival log. `cubik-node` is currently a local CLI demo.
+No network or frontend stubs are presented as live functionality.
 
-## Boundaries and decisions
+## Decisions
 
-* `aether-core`: synchronous deterministic primitives, signing, validation,
-  Merkle roots, account execution, genesis, blocks, and bounded JSON parsing.
-* `aether-storage`: owns its ledger, verifies append operations, commits blocks
-  and tip atomically, replays on startup. Immutable ledger access prevents callers
-  mutating the store's in-memory state behind the database.
-* `aether-node`: currently the local demo; later owns Tokio lifecycle, command
-  queue, API, mempool, consensus, and network adapters.
-* Separate network and consensus crates when those milestones begin. Networking
-  can suggest data, but never bypasses core validation. Explorer uses public API
-  types and cannot read signing keys.
+Single SHA-256 header PoW; established sha2 and ed25519-dalek libraries, no custom
+cryptographic primitives. Ed25519 remains for transaction ownership only. Fixed
+genesis difficulty avoids introducing untested timestamp/retarget rules. Integer
+work accounting is exact. Fees only preserve fixed supply; subsidy economics
+would require a separate protocol decision. Deterministic tie breaking is a
+local convergence rule, not finality or protection against strategic mining.
 
-redb 2.6 is a pure Rust embedded database selected instead of RocksDB to avoid a
-C++/libclang build dependency for the initial portable milestone. Copy-on-write
-transactions allow blocks and tip to become visible atomically. Full replay on
-startup is intentionally simple but O(history); snapshots require independent
-root verification and schema/version migration rules before introduction.
+Full validated state snapshots per block make fork rollback simple and testable,
+but consume O(blocks * accounts) memory. Transaction execution also clones state.
+Full history replay is intentionally conservative. Later use write sets,
+checkpoints and bounded branch retention only with equivalence and recovery tests.
+redb 2.6 avoids C++/libclang dependencies. Its transaction contains both the new
+block and canonical tip. Cargo.lock pins the tested dependency resolution.
 
-Use the established ed25519-dalek 2.2 API with `verify_strict`, SHA-256 via sha2
-0.10, and serde JSON solely at boundaries. Workspace Cargo.lock fixes resolved
-dependencies. These are deliberate compatible version lines, not claims to use
-every latest major release. See [dalek verification documentation](https://docs.rs/ed25519-dalek/2.2.0/ed25519_dalek/struct.VerifyingKey.html#method.verify_strict)
-and [redb transaction documentation](https://docs.rs/redb/2.6.4/redb/struct.Database.html).
+References for the underlying concepts, not protocol compatibility claims:
+[PoW target](https://developer.bitcoin.org/reference/block_chain.html) and
+[chainwork](https://bitcoincore.org/en/doc/0.16.2/rpc/blockchain/getblockheader/).
+CubiKChain has its own encoding and account model and is not a Bitcoin fork.
 
-Execution clones state to make rollback explicit. This is expensive (O(accounts)
-per transaction) but easy to audit. Replace with a checked write-set only after
-equivalence tests and benchmarks. Whole-block signature validation and commitments
-are separate from state execution. Local callers are trusted to respect memory
-budgets; network entry points will enforce byte limits before allocation.
+## Minimum viable network (next target)
 
-## Educational PoS proposal (not implemented)
+Three independently persisted nodes, at least two mining. Submit a signed transfer
+to one node, propagate it, mine a valid block, and observe all nodes converge.
+Disconnect an observer, continue mining, reconnect and validate missing ancestors.
+Partition miners, create branches, heal and verify common maximum-work state.
+Expose only real chain data in the explorer. Reproduce with Docker Compose.
 
-Registration locks stake, effective at the next epoch boundary. Validator public
-keys and stakes are snapshotted in canonical key order. A fixed epoch seed and
-slot number map to a point in cumulative stake using integer arithmetic; selection
-uses rejection sampling to avoid modulo bias. A seed derived from public chain
-history is predictable and potentially grindable: this is explicitly not secure
-randomness. The seed construction must be fixed in v1 before code begins.
+| Stage | Acceptance gate | Status |
+|---|---|---|
+| Ledger | Signatures, arithmetic, rollback, persistence | Implemented |
+| PoW | Work validation, bounded mining, forks, reorg and restart tests | Implemented; see testing.md |
+| Wallet/mempool | Secure key files, nonce dependencies, fee ordering, reorg reinsertion | Planned |
+| P2P | libp2p gossip + bounded ancestor requests; three-process partition/rejoin | Planned |
+| API/explorer | Axum REST and Next.js real-data views with error/offline states | Planned |
+| Deployment | Docker Compose, CI integration flows, fuzz campaigns and benchmarks | Planned; core CI exists |
 
-Production: one scheduled validator may sign a block for a slot; missed slots
-are skipped. Persist the slot/header signing decision before releasing signatures
-to prevent restart-induced double signing. Slot validity needs genesis time,
-duration, permitted skew, and tested clock assumptions.
+## Network design to implement
 
-Fork choice: proposed greatest valid height with lexicographically smallest tip
-hash on ties, within a bounded retained branch window. Ancestors and post-state
-must be validated, and mempool transactions reinserted/revalidated on reorg. This
-rule offers deterministic local ordering, not security against private forks or
-long-range attacks. A rule for branches older than retention is still required.
+Tokio command loop with one ledger writer; libp2p Noise/Yamux, bootstrap peers
+and optional mDNS; Gossipsub announcements and bounded request-response fetches.
+Handshake binds version, chain ID and genesis. Validate parents first, never trust
+reported work. Stop/rebuild mining jobs on canonical-tip changes. Mempool must
+revalidate disconnected transactions after reorg; this is not implemented yet.
 
-Finality: none in this scheme. Confirmations are reversible. Equivocation evidence
-is two valid distinct headers signed by the same validator for the same slot.
-Track evidence and validator status; do not claim economic deterrence without
-tested slashing and withdrawal rules. Upgrade path: specify and test a BFT voting
-protocol with quorum certificates, locked votes, epoch transitions and recovery;
-then independently review it before making fault-tolerance claims.
+Initial budgets to test: 1 MiB message, 1024 queued commands, 10-second fetch
+timeout, per-peer request/byte budgets, bounded in-flight blocks and capped peers.
+Add total history/branch admission budgets before exposing easy PoW to strangers.
+The current in-process graph intentionally has no orphan queue or pruning.
 
-## Networking proposal (not implemented)
+## Remaining risks and future upgrades
 
-Tokio + libp2p Noise/Yamux; configured bootstrap peers and optional LAN mDNS;
-Gossipsub announces transactions/blocks; request-response fetches bounded block
-batches. Handshake binds protocol version, chain ID, genesis ID and tip. All
-payloads enter core validation; never trust reported height or state roots.
-
-Initial budgets to validate experimentally: 1 MiB frame, 1024 pending commands,
-10,000 mempool entries with a total byte budget, 128 blocks per sync request,
-10-second request timeout, per-peer token buckets and temporary backoff. Stream
-batches so the aggregate response also has an enforced byte cap. Deduplicate
-by ID, cap peer and in-flight request counts, and isolate malformed senders.
-Reconnect with backoff, compare ancestors, and replay validated missing blocks.
-
-## Incremental acceptance gates
-
-| Phase | Deliverable | Gate | Current status |
-|---|---|---|---|
-| 1 Architecture | Specification, risks, workspace | Workspace builds | Implemented; see testing.md |
-| 2 Core, milestone 1 | Signed transfers, execution, blocks, persistence, demo | Adversarial, property, restart tests | Milestone implemented; secure wallet lifecycle remains |
-| 3 Consensus | Registration, stake snapshots, proposals, fork choice, evidence | Deterministic selection; equivocation, reorg and restart tests | Planned |
-| 4 Network | Mempool, gossip, discovery, sync, abuse controls | Three-process propagation, partition/rejoin, malformed-peer tests | Planned |
-| 5 API/explorer | Axum REST + Next.js/TS/Tailwind/Recharts | Real-data end-to-end flows, empty/offline/error states | Planned |
-| 6 Deployment | Compose testnet, CI expansion, fuzzing, benchmarks | Clean-machine demonstration and failure recovery | Partial: core CI only |
-
-## Principal unresolved risks
-
-PoS randomness, censorship, long-range forks and lack of finality; anti-double-sign
-durability; bounded reorganization and state rollback; mempool nonce dependencies
-and eviction; resource exhaustion and disk growth; signing-key generation and
-encrypted storage; API submission rate limits; schema migrations; platform
-differences and power-loss fault injection. These are prerequisites for later
-milestones, not properties established by core unit tests.
+Low work can be cheaply rewritten; no irreversible finality. Empty blocks have
+no reward. Predictable local fixture keys are not wallet security. Fixed difficulty
+does not stabilize block intervals. Future retargeting requires timestamp rules,
+median-time validation, change bounds and manipulation tests. Subsidies need an
+explicit supply schedule and overflow rules. PoS/hybrid consensus is out of the
+current plan. Power-loss fault injection and independent review remain outstanding.

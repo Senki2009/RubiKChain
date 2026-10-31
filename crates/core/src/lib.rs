@@ -1,6 +1,8 @@
 //! Deterministic, synchronous ledger rules. No clock, I/O or networking.
 pub mod block;
+pub mod chain;
 pub mod crypto;
+pub mod pow;
 pub mod state;
 pub mod transaction;
 pub mod wire;
@@ -28,8 +30,14 @@ pub enum Error {
     Genesis,
     #[error("block does not extend the tip")]
     Parent,
-    #[error("unauthorized proposer")]
-    Authority,
+    #[error("invalid proof of work")]
+    ProofOfWork,
+    #[error("invalid or unexpected difficulty")]
+    Difficulty,
+    #[error("mining budget exhausted")]
+    MiningExhausted,
+    #[error("duplicate block")]
+    Duplicate,
     #[error("block commitment mismatch")]
     Commitment,
     #[error("size limit exceeded")]

@@ -1,20 +1,21 @@
 # Testing and reproducibility
 
-## Executed results — 2026-10-31
+## Executed results вЂ” 2026-10-31
 
 On Windows x86_64, Rust 1.99.1 GNU with the local WinLibs MinGW linker:
 
 * `cargo fmt --all -- --check`: passed.
 * `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
-* `cargo test --workspace --locked`: passed, 18 integration/property tests
-  (15 protocol tests and 3 storage tests), zero failures.
+* `cargo test --workspace --locked`: passed, 26 integration/property tests
+  (15 ledger tests, 7 PoW/branch tests and 4 storage tests), zero failures.
 * Fuzz target formatting check: passed; fuzz targets were not built or run.
-* Two separate `cargo run --locked -p aether-node -- demo milestone1.redb`
+* Two separate `cargo run --locked -p cubik-node -- demo <fresh-cubik-pow-database.redb>`
   invocations: passed, persisted/replayed heights 1 and 2. Final balances were
-  Alice 999798, Bob 200, authority 2, conserving the 1,000,000-unit allocation.
+  Alice 999798, Bob 200, miner 2, conserving the 1,000,000-unit allocation.
 
 The second block hash was
-`cf1fe8069289406a2da5c839571273dc69670c60cf660b6f9f599bfae52e356a`.
+`00ed4c5a25495bd8997550643a78a6eda2ca5f15975e77f0464ca6861dfa6397`.
+Second-block nonce: 153; accumulated work: 512 at difficulty 8.
 These are local observed results, not remote CI results or network benchmarks.
 
 ## Commands
@@ -23,8 +24,8 @@ These are local observed results, not remote CI results or network benchmarks.
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo run --locked -p aether-node -- demo local.redb
-cargo run --locked -p aether-node -- demo local.redb
+cargo run --locked -p cubik-node -- demo cubik-pow.redb
+cargo run --locked -p cubik-node -- demo cubik-pow.redb
 ```
 
 Windows convenience: `./scripts/check.ps1`. Standard installations need stable
@@ -35,16 +36,22 @@ the ignored local WinLibs MinGW installation under `tools/`.
 
 Protocol integration tests exercise signatures, canonical encoding, chain/nonce
 replay protection, positive fees, insufficient funds, balance and nonce overflow,
-sender/recipient/proposer aliasing, supply conservation, atomic rollback,
-authority checks, all block commitments, Merkle odd/empty cases, genesis ordering
+sender/recipient/miner aliasing, supply conservation, atomic rollback,
+PoW checks, all block commitments, Merkle odd/empty cases, genesis ordering
 and identity, block count limits, bounded parsing and unknown-field rejection.
 
 Property tests generate transfer amounts/fees to verify conservation or exact
 rollback, and arbitrary byte payloads to exercise both bounded parsers. Proptest
 uses its default case count; preserve reported failure seeds for regressions.
+PoW tests cover exact target/work, easier-target rejection, invalid work, bounded
+mining and nonce exhaustion, chainwork overflow, order-independent tie breaking,
+winning side-branch extension, unknown parents and invalid branches. A property
+test compares target ordering to leading-zero bit counts.
 Storage integration tests verify restart and continued production, indexed block
 reads, rejection of wrong genesis and repeated blocks, and detection of altered
-blocks/tip metadata. They do not simulate abrupt power loss.
+blocks/tip metadata. Reorg tests verify rollback of recipient balances, canonical
+nonce and supply, side-branch persistence, and restart after switching branches.
+They do not simulate abrupt power loss.
 
 ## Fuzzing
 
@@ -60,7 +67,8 @@ Seed corpora with valid serialized transactions and blocks as well as malformed
 JSON. Random-byte parser property tests are useful but are not a substitute for
 a coverage-guided campaign. Fuzz targets have not been run on this Windows host.
 The GitHub Actions workflow configures Linux and Windows build/lint/test/demo
-jobs; remote CI results are not available until this project is pushed.
+jobs. The previous v0 commit passed remotely; this v1 change must be checked
+against its own workflow run.
 
 ## Benchmark methodology (no measurements yet)
 

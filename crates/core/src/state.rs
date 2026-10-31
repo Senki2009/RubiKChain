@@ -14,7 +14,7 @@ pub struct State(pub BTreeMap<Address, Account>);
 
 impl State {
     pub fn root(&self) -> Hash {
-        let mut bytes = b"aether/state/v0".to_vec();
+        let mut bytes = b"cubik/state/v1".to_vec();
         bytes.extend((self.0.len() as u64).to_le_bytes());
         for (address, account) in &self.0 {
             bytes.extend(address);
@@ -48,7 +48,7 @@ impl State {
 #[serde(deny_unknown_fields)]
 pub struct Genesis {
     pub chain_id: u64,
-    pub authority: Address,
+    pub difficulty_bits: u8,
     pub allocations: Vec<(Address, u64)>,
 }
 
@@ -56,7 +56,7 @@ impl Genesis {
     pub fn ledger(&self) -> Result<Ledger> {
         let mut state = State::default();
         let mut supply = 0u64;
-        ed25519_dalek::VerifyingKey::from_bytes(&self.authority).map_err(|_| Error::Genesis)?;
+        crate::pow::target(self.difficulty_bits)?;
         for (address, balance) in &self.allocations {
             supply = supply.checked_add(*balance).ok_or(Error::Overflow)?;
             if state
@@ -74,14 +74,15 @@ impl Genesis {
             }
         }
         let tip = hash(&[
-            b"aether/genesis/v0",
+            b"cubik/genesis/v1",
             &self.chain_id.to_le_bytes(),
-            &self.authority,
+            &[self.difficulty_bits],
             &state.root(),
         ]);
         Ok(Ledger {
             chain_id: self.chain_id,
-            authority: self.authority,
+            difficulty_bits: self.difficulty_bits,
+            chainwork: 0,
             height: 0,
             tip,
             state,
@@ -92,7 +93,8 @@ impl Genesis {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ledger {
     pub chain_id: u64,
-    pub authority: Address,
+    pub difficulty_bits: u8,
+    pub chainwork: u128,
     pub height: u64,
     pub tip: Hash,
     pub state: State,
@@ -103,12 +105,17 @@ impl Ledger {
         block.verify(self)?;
         let mut state = self.state.clone();
         for tx in &block.transactions {
-            state.execute(tx, self.chain_id, block.header.proposer)?;
+            state.execute(tx, self.chain_id, block.header.miner)?;
         }
         if state.root() != block.header.state_root {
             return Err(Error::Commitment);
         }
+        let chainwork = self
+            .chainwork
+            .checked_add(crate::pow::work(self.difficulty_bits)?)
+            .ok_or(Error::Overflow)?;
         self.state = state;
+        self.chainwork = chainwork;
         self.height = block.header.height;
         self.tip = block.id();
         Ok(())

@@ -1,38 +1,37 @@
-# Interfaces
+# CubiKChain interfaces
 
-## Implemented CLI
+## CLI
 
-`aether-node demo <database.redb>` opens or creates the local test chain, validates
-stored history, signs one transfer with public fixture keys, commits it, and
-prints height, block hash and balances. It exits nonzero on any error, including
-wrong genesis, database lock, invalid stored block, or insufficient balance.
-The demo is finite: Alice eventually exhausts the initial allocation.
+`cubik-node demo <database.redb>` creates/opens the v1 test chain, replays all
+branches, signs one fixture transfer, mines at difficulty 8 with at most 1,000,000
+attempts, appends the block and prints height, ID, work, nonce and balances.
+It exits nonzero on errors (including mining budget exhaustion). Existing v0
+files fail genesis validation. Alice eventually exhausts her finite allocation.
 
-## Implemented Rust library
+## Rust
 
-* `Genesis::ledger()` validates allocations and initializes a deterministic tip.
-* `Transaction::sign()` and `Transaction::verify()` sign and verify transfers.
-* `State::execute()` validates and atomically executes one transfer.
-* `Block::propose()` computes commitments and signs a local authority block.
-* `Ledger::apply()` validates and atomically applies a tip extension.
-* `wire::transaction()` / `wire::block()` enforce bounded JSON decoding; callers
-  must still perform semantic validation before trusting the results.
-* `ChainStore::open()` replays and verifies persisted history against genesis.
-* `ChainStore::append()` validates and atomically persists a block.
-* `ChainStore::block()` reads an indexed block; `ledger()` exposes immutable state.
+* `Genesis::ledger()` validates allocations and fixed difficulty.
+* `Transaction::sign/verify`, `State::execute`: signatures and atomic transfer rules.
+* `Block::candidate`, `Block::mine`: construct and mine; candidate is not yet accepted.
+* `Ledger::apply`: validate a child against its parent state and accumulate work.
+* `Chain::insert`: validate a branch and update maximum-work selection; returns whether tip changed.
+* `Chain::state_at`, `block_by_hash`, `canonical_block`: inspect branches and winning ancestry.
+* `ChainStore::open/append`: verified replay and durable branch insertion.
+* `ChainStore::block(height)`: canonical block; height 0 has no ordinary block.
+* `wire::transaction/block`: bounded JSON parsing; semantic validation still required.
 
-Generate code documentation with `cargo doc --workspace --no-deps`.
+Run `cargo doc --workspace --no-deps`. Ledger construction fields are trusted Rust
+interfaces, not remote input. External payloads must use bounded decoding.
 
-## Proposed HTTP API — not available yet
+## Planned HTTP/explorer
 
-Axum REST JSON is sufficient for the requested REST/JSON-RPC option. Proposed
-routes: `GET /v1/status`, `/v1/blocks?cursor=...`, `/v1/blocks/{height-or-hash}`,
-`/v1/transactions/{hash}`, `/v1/accounts/{address}`, `/v1/validators`, and
-`POST /v1/transactions`. Define versioned DTOs with hex identifiers and decimal
-string amounts to avoid JavaScript integer precision loss. Bound request sizes,
-pagination, rate limits and CORS origins; submission is not confirmation.
+Axum REST: `/v1/status`, `/v1/blocks`, `/v1/blocks/{height-or-hash}`,
+`/v1/transactions/{hash}`, `/v1/accounts/{address}`, `POST /v1/transactions`.
+No validator-registration endpoint: current consensus is PoW. Status should expose
+observed local peers, tip, chainwork and difficulty. There is no global miner count;
+an address receiving fees is not a reliable miner identity. Never fabricate hashrate.
 
-Expose only observed network statistics. Peer count is local, not a global
-network estimate. Explorer charts must derive from actual blocks; empty or
-disconnected views must explicitly say so. No API or explorer mock data is
-presented as a live chain in this milestone.
+Hex identifiers, decimal-string integer amounts/work, bounded pagination, request
+limits and restricted CORS. Transaction submission is not confirmation. Explorer
+must handle reorgs, absent data and offline nodes explicitly. None of these HTTP
+routes or frontend views is implemented yet.

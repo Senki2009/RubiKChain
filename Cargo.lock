@@ -3,41 +3,6 @@
 version = 4
 
 [[package]]
-name = "aether-core"
-version = "0.1.0"
-dependencies = [
- "ed25519-dalek",
- "proptest",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "aether-node"
-version = "0.1.0"
-dependencies = [
- "aether-core",
- "aether-storage",
- "ed25519-dalek",
- "hex",
-]
-
-[[package]]
-name = "aether-storage"
-version = "0.1.0"
-dependencies = [
- "aether-core",
- "ed25519-dalek",
- "redb",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -174,6 +139,41 @@ checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
 dependencies = [
  "generic-array",
  "typenum",
+]
+
+[[package]]
+name = "cubik-core"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "cubik-node"
+version = "0.1.0"
+dependencies = [
+ "cubik-core",
+ "cubik-storage",
+ "ed25519-dalek",
+ "hex",
+]
+
+[[package]]
+name = "cubik-storage"
+version = "0.1.0"
+dependencies = [
+ "cubik-core",
+ "ed25519-dalek",
+ "redb",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

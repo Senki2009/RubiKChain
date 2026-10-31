@@ -1,8 +1,7 @@
 use crate::{
-    crypto::{hash, merkle_root, verify},
-    Address, Error, Hash, Ledger, Result, Transaction,
+    crypto::{hash, merkle_root},
+    pow, Address, Error, Hash, Ledger, Result, Transaction,
 };
-use ed25519_dalek::{Signer, SigningKey};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_TRANSACTIONS: usize = 1024;
@@ -13,22 +12,26 @@ pub struct Header {
     pub chain_id: u64,
     pub height: u64,
     pub parent: Hash,
-    pub proposer: Address,
+    pub miner: Address,
     pub transaction_count: u64,
     pub transaction_root: Hash,
     pub state_root: Hash,
+    pub target: Hash,
+    pub nonce: u64,
 }
 
 impl Header {
     pub fn bytes(&self) -> Vec<u8> {
-        let mut bytes = b"aether/block/v0".to_vec();
+        let mut bytes = b"cubik/block/v1".to_vec();
         bytes.extend(self.chain_id.to_le_bytes());
         bytes.extend(self.height.to_le_bytes());
         bytes.extend(self.parent);
-        bytes.extend(self.proposer);
+        bytes.extend(self.miner);
         bytes.extend(self.transaction_count.to_le_bytes());
         bytes.extend(self.transaction_root);
         bytes.extend(self.state_root);
+        bytes.extend(self.target);
+        bytes.extend(self.nonce.to_le_bytes());
         bytes
     }
 }
@@ -38,45 +41,54 @@ impl Header {
 pub struct Block {
     pub header: Header,
     pub transactions: Vec<Transaction>,
-    pub signature: Vec<u8>,
 }
 
 impl Block {
-    pub fn propose(
+    /// Construct a candidate; mine it before acceptance.
+    pub fn candidate(
         ledger: &Ledger,
-        key: &SigningKey,
+        miner: Address,
         transactions: Vec<Transaction>,
     ) -> Result<Self> {
         if transactions.len() > MAX_TRANSACTIONS {
             return Err(Error::Limit);
         }
-        let proposer = key.verifying_key().to_bytes();
-        if proposer != ledger.authority {
-            return Err(Error::Authority);
-        }
         let mut state = ledger.state.clone();
         for tx in &transactions {
-            state.execute(tx, ledger.chain_id, proposer)?;
+            state.execute(tx, ledger.chain_id, miner)?;
         }
-        let header = Header {
-            chain_id: ledger.chain_id,
-            height: ledger.height.checked_add(1).ok_or(Error::Overflow)?,
-            parent: ledger.tip,
-            proposer,
-            transaction_count: transactions.len() as u64,
-            transaction_root: merkle_root(
-                &transactions.iter().map(Transaction::id).collect::<Vec<_>>(),
-            ),
-            state_root: state.root(),
-        };
-        let signature = key.sign(&header.bytes()).to_bytes().to_vec();
         Ok(Self {
-            header,
+            header: Header {
+                chain_id: ledger.chain_id,
+                height: ledger.height.checked_add(1).ok_or(Error::Overflow)?,
+                parent: ledger.tip,
+                miner,
+                transaction_count: transactions.len() as u64,
+                transaction_root: merkle_root(
+                    &transactions.iter().map(Transaction::id).collect::<Vec<_>>(),
+                ),
+                state_root: state.root(),
+                target: pow::target(ledger.difficulty_bits)?,
+                nonce: 0,
+            },
             transactions,
-            signature,
         })
     }
 
+    /// Bounded search; resumes at the next nonce on budget exhaustion, never wraps.
+    pub fn mine(&mut self, attempts: u64) -> Result<()> {
+        for _ in 0..attempts {
+            if self.id() <= self.header.target {
+                return Ok(());
+            }
+            self.header.nonce = self
+                .header
+                .nonce
+                .checked_add(1)
+                .ok_or(Error::MiningExhausted)?;
+        }
+        Err(Error::MiningExhausted)
+    }
     pub fn id(&self) -> Hash {
         hash(&[&self.header.bytes()])
     }
@@ -93,10 +105,12 @@ impl Block {
         {
             return Err(Error::Parent);
         }
-        if self.header.proposer != ledger.authority {
-            return Err(Error::Authority);
+        if self.header.target != pow::target(ledger.difficulty_bits)? {
+            return Err(Error::Difficulty);
         }
-        verify(&self.header.proposer, &self.header.bytes(), &self.signature)?;
+        if self.id() > self.header.target {
+            return Err(Error::ProofOfWork);
+        }
         let root = merkle_root(
             &self
                 .transactions

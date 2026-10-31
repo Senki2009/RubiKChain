@@ -37,7 +37,7 @@ impl Transaction {
     }
 
     pub fn signing_bytes(&self) -> Vec<u8> {
-        let mut bytes = b"aether/tx/v0".to_vec();
+        let mut bytes = b"cubik/tx/v1".to_vec();
         bytes.extend(self.chain_id.to_le_bytes());
         bytes.extend(self.sender);
         bytes.extend(self.recipient);
@@ -48,7 +48,7 @@ impl Transaction {
     }
 
     pub fn id(&self) -> Hash {
-        hash(&[b"aether/txid/v0", &self.signing_bytes(), &self.signature])
+        hash(&[b"cubik/txid/v1", &self.signing_bytes(), &self.signature])
     }
 
     pub fn verify(&self, chain_id: u64) -> crate::Result<()> {

@@ -21,18 +21,15 @@ pub fn verify(key: &Address, message: &[u8], signature: &[u8]) -> crate::Result<
 
 pub fn merkle_root(ids: &[Hash]) -> Hash {
     if ids.is_empty() {
-        return hash(&[b"aether/empty/v0"]);
+        return hash(&[b"cubik/empty/v1"]);
     }
-    let mut level: Vec<Hash> = ids
-        .iter()
-        .map(|id| hash(&[b"aether/leaf/v0", id]))
-        .collect();
+    let mut level: Vec<Hash> = ids.iter().map(|id| hash(&[b"cubik/leaf/v1", id])).collect();
     while level.len() > 1 {
         level = level
             .chunks(2)
             .map(|pair| {
                 hash(&[
-                    b"aether/branch/v0",
+                    b"cubik/branch/v1",
                     &pair[0],
                     pair.get(1).unwrap_or(&pair[0]),
                 ])

@@ -1,70 +1,91 @@
-# AetherChain protocol v0 — first milestone
+# CubiKChain v1 — fixed-difficulty Proof-of-Work
 
-Status: implemented local deterministic ledger, not yet a network protocol.
-All amounts are unsigned 64-bit atomic units. No floats, timestamps, rewards,
-smart contracts, or implicit account creation balances enter execution.
+Normative for this implementation. All monetary amounts and nonces are u64.
+Integers are unsigned little-endian unless stated otherwise. H is single SHA-256.
+Prefixes are literal UTF-8 without terminators; || means byte concatenation.
+JSON is a storage/transport representation, never the canonical hash input.
 
-## Encoding and identity
+## Transactions and state
 
-`H` is SHA-256. Concatenation is literal; all integers are fixed-width unsigned
-little-endian. Domain prefixes below are literal UTF-8 bytes, without terminators.
-Addresses are 32-byte Ed25519 public keys. A transfer signing message is:
+Addresses are 32-byte Ed25519 public keys (recipient bytes need not be validated
+until used to sign). Transfer signing bytes:
 
-`aether/tx/v0 || chain_id:u64 || sender:32 || recipient:32 || amount:u64 || fee:u64 || nonce:u64`.
+`cubik/tx/v1 || chain_id:u64 || sender:32 || recipient:32 || amount:u64 || fee:u64 || nonce:u64`.
 
-Sign this message directly with Ed25519; use strict verification. The transaction
-ID is `H(aether/txid/v0 || signing_message || signature:64)`. Signature is stored
-as a byte vector in JSON, but exactly 64 bytes is required for validity. JSON is
-only storage/transport representation and NEVER hashed. Reject unknown JSON
-fields. Transaction parser accepts at most 4096 bytes.
+Strict Ed25519 verification; signature exactly 64 bytes. ID:
+`H(cubik/txid/v1 || signing_bytes || signature:64)`.
 
-State is a BTreeMap ordered by raw address bytes. State root is
-`H(aether/state/v0 || account_count:u64 || (address:32 || balance:u64 || nonce:u64)*)`.
-Zero-valued accounts remain in state. Genesis accepts unique allocations and
-checks total supply fits u64. Genesis identity is
-`H(aether/genesis/v0 || chain_id:u64 || authority:32 || initial_state_root:32)`.
-The initial tip is genesis identity at height 0; genesis is not a normal block.
+State is a BTreeMap ordered by raw address bytes. Root:
+`H(cubik/state/v1 || count:u64 || (address:32 || balance:u64 || nonce:u64)*)`.
+Zero accounts remain. Allocations must be unique; sum must fit u64.
+Genesis difficulty_bits is one byte in 1..=24. Genesis identity:
+`H(cubik/genesis/v1 || chain_id:u64 || difficulty_bits:u8 || initial_state_root:32)`.
+Genesis height and chainwork are zero; its identity is the initial tip. Every
+new deployment must use a unique chain ID. The demo uses 2026103101 and 8 bits.
 
-Merkle leaves are `H(aether/leaf/v0 || transaction_id)`; inner nodes are
-`H(aether/branch/v0 || left:32 || right:32)`. Duplicate the last node at odd levels.
-Empty root is `H(aether/empty/v0)`. The block header commits transaction count
-to disambiguate duplicate-last Merkle trees.
+Validate chain ID, positive amount and fee, signature, exact sender nonce,
+checked amount+fee, funds and checked nonce increment. Debit sender, increment
+nonce, credit recipient amount, credit miner fee, using checked arithmetic.
+Resolve aliased accounts in that order. Sender must afford the full upfront debit.
+Any failure leaves input state unchanged. Execute block transactions in list order
+on a private snapshot; publish only after all commitments match. Total balances
+always equal genesis supply. There is no coinbase or subsidy.
 
-Header bytes are `aether/block/v0 || chain_id:u64 || height:u64 || parent:32 ||
-proposer:32 || transaction_count:u64 || transaction_root:32 || state_root:32`.
-The proposer signs header bytes. Block ID is `H(header_bytes)`; signatures are
-not part of the ID. Maximum 1024 transactions and 1 MiB of JSON per parsed block.
+## Merkle tree and block
 
-## State transition and block acceptance
+Leaf `H(cubik/leaf/v1 || tx_id:32)`; branch
+`H(cubik/branch/v1 || left:32 || right:32)`. Duplicate the last node at odd levels.
+Empty root `H(cubik/empty/v1)`. Header count disambiguates duplicate-last trees.
 
-1. Validate chain ID, strict signature, positive amount and fee, sender account,
-   exact next nonce (initially 0), checked `amount + fee`, sufficient balance,
-   and checked nonce increment.
-2. Debit sender amount + fee; increment sender nonce; credit recipient amount;
-   credit proposer fee. Resolve aliasing sequentially on the same account map.
-   Sender must afford the full debit even for self-transfers.
-3. All additions are checked. Any failure leaves original state unchanged.
-4. A block must extend the exact tip at height + 1, use the configured genesis
-   authority, have a valid proposer signature, and match count, Merkle root and
-   post-execution state root. Execute transactions in listed order on a clone;
-   commit only if every transaction and every commitment is valid.
-5. Storage writes the block and tip metadata in one durable database transaction;
-   in-memory state advances only after commit. Startup replays and verifies the
-   contiguous history against the supplied genesis and rejects mismatches.
+Header bytes:
+`cubik/block/v1 || chain_id:u64 || height:u64 || parent:32 || miner:32 || transaction_count:u64 || transaction_root:32 || state_root:32 || target:32 || nonce:u64`.
 
-Invariant: sum of account balances equals genesis supply; fees redistribute
-existing units. No minting or burning. Replayed transactions fail nonce checks.
-Chain ID MUST differ between deployments; genesis identity additionally binds
-the authority and allocations. Private signing keys never belong in ledger data.
+Block ID is H(header bytes). Blocks have no signature. Changing miner, nonce,
+parent, target or any commitment changes the work challenge. Limit: 1024 transfers
+per block, 1 MiB JSON per parsed block, 4096 bytes per parsed transaction. Reject
+unknown JSON fields; wire decoding does not replace semantic verification.
 
-## Temporary authority versus future PoS
+## Proof-of-Work and mining
 
-This milestone authorizes one key from genesis. It has no validator registration,
-stake selection, fork choice, finality, or reorganization support. Conflicting
-valid authority blocks can exist; the local store accepts the first extension.
-This is a test harness for the ledger, not a PoS implementation.
+Target T = 2^(256-difficulty_bits)-1, stored as a **32-byte big-endian** integer.
+Interpret the hash as a big-endian integer too. Accept iff H(header) <= T AND
+header.target equals the target derived from genesis. Miners cannot lower the
+required work. Difficulty is fixed for the chain: no clock, timestamps or retarget.
+Each block contributes floor(2^256/(T+1)) = 2^difficulty_bits work units; checked
+u128 accumulated work. This fits all valid u64-height histories under the 24-bit
+maximum. No floating point or measured elapsed time participates in consensus.
 
-Proposed PoS v1 needs a new protocol version: stake-lock transactions, epoch
-snapshots, deterministic stake-weighted scheduling, signed slot proposals,
-persisted anti-double-signing records, equivocation evidence, and fork choice.
-See architecture.md for constraints and unresolved decisions before implementing.
+`Block::candidate` computes state and commitments. `mine(attempts)` checks at
+most that many consecutive nonces, starting at the candidate nonce. It advances
+to the next nonce on failed attempts and never wraps. A zero budget does nothing.
+On exhaustion it returns MiningExhausted; the caller can retry with another budget.
+Mining is an explicitly invoked local CPU task, never triggered by validation.
+
+## Branches, reorganization and persistence
+
+A block must reference a known, fully validated parent and have height parent+1.
+Validate its work, transactions and roots against the PARENT's state. Unknown
+parents and duplicate blocks are rejected without mutating chain state.
+Select maximum accumulated work; break ties using lexicographically smaller raw
+tip hash. With fixed difficulty, work order coincides with height order, but the
+implementation explicitly stores and compares work. Reorganizations switch to the
+winning branch's validated account snapshot, including balances and nonces.
+Fees from disconnected blocks disappear with their branch state.
+
+Store all accepted blocks in parent-before-child arrival order under consecutive
+u64 keys (not canonical height). Atomically commit the block and chosen tip.
+On restart, reconstruct every branch from genesis and re-evaluate fork choice;
+reject gaps, duplicates, malformed blocks, wrong genesis or mismatched tip metadata.
+Canonical height lookup follows the winning ancestry; hash lookup includes forks.
+The legacy table names blocks_v0/metadata_v0 are retained only to detect old
+metadata. Genesis binding rejects old protocol databases without resetting them.
+
+## Limits and compatibility
+
+v1 is a hard break from the original authority ledger: new domains, genesis,
+header and consensus. No automatic migration. Use a new database; preserve old
+files if needed. There is no finality, voting, staking or slashing. Fixed easy
+work and full per-block snapshots are intended for local experiments; memory
+and disk are not bounded over total history. Networking must add admission and
+retention limits before public exposure. Resource pruning and difficulty changes
+require a separately specified upgrade.

@@ -1,29 +1,28 @@
-# Engineering journal
+# CubiKChain engineering journal
 
-## 2026-10-31 — milestone 1
+## 2026-10-31 — original ledger milestone
 
-The supplied workspace was empty. Chose a three-crate workspace and wrote the
-v0 protocol format before implementing it. Scoped the requested first working
-milestone to a verifiable persistent ledger; multi-node PoS remains the target
-defined in architecture.md.
+Started from an empty workspace. Implemented strict transaction signatures,
+canonical commitments, atomic execution and redb persistence. The original v0
+used one genesis authority. Its 18 tests and two restart demo runs passed locally.
+The initial GitHub Actions run also passed on Linux and Windows. These results
+refer to the previous authority protocol, not the new PoW release.
 
-Decisions: strict dalek verification rather than custom cryptography; canonical
-binary commitment bytes rather than JSON hashes; BTreeMap account ordering;
-explicit transaction count to disambiguate duplicate-last Merkle roots; cloned
-state for transparent rollback; redb for a portable embedded database; history
-replay instead of trusting serialized state snapshots.
+## 2026-10-31 — rebrand and consensus change
 
-The host initially had no Rust or C linker. Installed stable Rust GNU and a
-workspace-local ignored MinGW toolchain to run actual checks. The initial
-compiler package lacked libgcc_eh required by Rust GNU, so verification needed
-a compatible compiler package (WinLibs POSIX MinGW). Formatting and strict
-Clippy passed. All 18 protocol/property/storage tests passed. Two independent
-CLI runs persisted and replayed height 1, then advanced to height 2 with the
-expected balances. See testing.md for exact executed results. The first working
-ledger milestone is complete; the full core phase still needs wallet lifecycle
-work, and phases 3–6 remain as documented in the roadmap.
+User selected CubiKChain and PoW. Renamed crates to cubik-core, cubik-storage and
+cubik-node; updated documentation, CI, fuzz references and protocol domains.
+The workspace directory stays D:/blockchainw because it is not a brand name.
+The existing Git history is preserved; historical commits retain original names.
 
-Remaining: design and test PoS v1, wallet key management, mempool, peer transport,
-reorganization, API/explorer and reproducible multi-node deployment. No phase
-claim includes those planned components. Next milestone should freeze the
-validator/slot/fork rules and invariants before implementing consensus.
+Implemented protocol v1: genesis-bound fixed difficulty, unsigned PoW headers,
+nonce search with a budget, exact u128 chainwork, deterministic fork choice,
+validated branch snapshots and durable fork replay. Fees only; no subsidy or
+retargeting. Replaced authority tests with mined-block validation and added
+specific fork/reorg/work tests. Old databases are intentionally incompatible,
+remain untouched and require a new file for the v1 demo.
+
+No automatic production mining, no peer service and no background CPU jobs were
+started. Next: bounded mempool and three-node libp2p propagation/synchronization,
+then the API/explorer. Dynamic difficulty needs a separate timing specification.
+Final executed verification is recorded in testing.md.

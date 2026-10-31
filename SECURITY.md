@@ -1,26 +1,29 @@
-# Security assumptions
+# CubiKChain security assumptions
 
-This is experimental educational software, not audited and not suitable for
-real-value assets. The local demo uses publicly known deterministic keys.
+Educational experimental software, not independently audited or suitable for
+real assets. Fixture keys are public. Never log or transmit private signing keys.
+Secure key generation/storage and a real wallet lifecycle remain planned.
 
-Implemented invariants: strict Ed25519 verification, chain-bound signing bytes,
-exact nonce matching, checked arithmetic, conservation of genesis supply,
-all-or-nothing transaction/block execution, commitment validation, configured
-authority validation, and genesis-bound persistence. Core acceptance assumes
-SHA-256 and Ed25519 remain secure and storage/host are trusted.
+Implemented: strict Ed25519 transaction verification, chain-bound signing domains,
+exact nonces, checked arithmetic, fixed-supply conservation, atomic state execution,
+Merkle/state commitments, genesis-bound target validation, SHA-256 work checks,
+maximum-work fork choice and verified branch replay. Consensus trusts established
+Ed25519/SHA-256 primitives; disk and the local process are trusted.
 
-One authority can censor or equivocate. There is no distributed consensus,
-fork resolution, slashing, finality, or protection against long-range attacks.
-Parser limits alone are not a peer-abuse defense. No network service is currently
-exposed. Direct Rust constructors are trusted internal interfaces; use bounded
-wire parsers before validating future external input.
+There is no privileged producer key, PoS, slashing, BFT or irreversible finality.
+A low-work chain can be rewritten cheaply. Equal-work tie breaking is deterministic
+but permits strategic mining; fixed difficulty is for local tests, not deployment
+with uncontrolled hashpower. Fees are redistributed; no block subsidy exists.
 
-Do not put private signing material in ledger types, logs, HTTP responses,
-frontend code or committed configuration. Real wallet generation, encrypted
-key files and OS permission handling remain required future work.
+JSON bounds and per-call mining budgets do not bound total history, account count,
+CPU spent on streams of messages or stored branch snapshots. No network service
+is exposed yet. Before public networking, enforce admission, peer and disk budgets,
+mining cancellation, orphan bounds and tested reorg-aware mempool behavior.
 
-Restart replay detects invalid stored blocks but is not protection against a
-host attacker who controls the executable and database. Power-loss fault
-injection, independent audits and multi-platform CI results are not established
-by this milestone's local tests. Report issues privately to the eventual
-repository maintainer; a public reporting address is not configured yet.
+Existing protocol databases must not be migrated by silently changing genesis.
+Use a fresh v1 file; old files fail validation and are left intact. Restart tests
+are not power-loss tests. A host attacker can replace the program and database;
+replay is not protection against such an attacker. CI success is not an audit.
+
+Report issues privately to the repository maintainer. A dedicated public security
+reporting address is not configured.

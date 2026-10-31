@@ -1,5 +1,5 @@
-use aether_core::{Block, Genesis, Transaction};
-use aether_storage::ChainStore;
+use cubik_core::{Block, Genesis, Transaction};
+use cubik_storage::ChainStore;
 use ed25519_dalek::SigningKey;
 
 fn setup() -> (Genesis, SigningKey) {
@@ -8,7 +8,7 @@ fn setup() -> (Genesis, SigningKey) {
     (
         Genesis {
             chain_id: 7,
-            authority: address,
+            difficulty_bits: 4,
             allocations: vec![(address, 1000)],
         },
         key,
@@ -24,7 +24,7 @@ fn persists_replays_and_continues_after_restart() {
     {
         let mut store = ChainStore::open(&path, &genesis).unwrap();
         let tx = Transaction::sign(&key, 7, [8; 32], 50, 1, 0);
-        let block = Block::propose(store.ledger(), &key, vec![tx]).unwrap();
+        let block = mined(store.ledger(), &key, vec![tx]).unwrap();
         store.append(&block).unwrap();
         assert_eq!(store.block(1).unwrap(), Some(block.clone()));
         assert!(store.block(2).unwrap().is_none());
@@ -34,7 +34,7 @@ fn persists_replays_and_continues_after_restart() {
     }
     let mut store = ChainStore::open(&path, &genesis).unwrap();
     assert_eq!(store.ledger(), &expected);
-    let block = Block::propose(store.ledger(), &key, vec![]).unwrap();
+    let block = mined(store.ledger(), &key, vec![]).unwrap();
     store.append(&block).unwrap();
     assert_eq!(store.ledger().height, 2);
 }
@@ -65,7 +65,7 @@ fn restart_rejects_tampered_block_and_tip_metadata() {
         let (genesis, key) = setup();
         {
             let mut store = ChainStore::open(&path, &genesis).unwrap();
-            let block = Block::propose(store.ledger(), &key, vec![]).unwrap();
+            let block = mined(store.ledger(), &key, vec![]).unwrap();
             store.append(&block).unwrap();
         }
         {
@@ -88,4 +88,76 @@ fn restart_rejects_tampered_block_and_tip_metadata() {
         }
         assert!(ChainStore::open(&path, &genesis).is_err());
     }
+}
+
+fn mined(
+    ledger: &cubik_core::Ledger,
+    key: &SigningKey,
+    transactions: Vec<Transaction>,
+) -> cubik_core::Result<Block> {
+    let mut block = Block::candidate(ledger, key.verifying_key().to_bytes(), transactions)?;
+    block.mine(100_000)?;
+    Ok(block)
+}
+
+#[test]
+fn reorganization_restores_balances_and_persists_side_branches() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("forks.redb");
+    let (genesis, key) = setup();
+    let root = genesis.ledger().unwrap();
+    let a = mined(
+        &root,
+        &key,
+        vec![Transaction::sign(&key, 7, [8; 32], 50, 1, 0)],
+    )
+    .unwrap();
+    let b = mined(
+        &root,
+        &key,
+        vec![Transaction::sign(&key, 7, [9; 32], 70, 1, 0)],
+    )
+    .unwrap();
+    let (winner, loser) = if a.id() < b.id() { (a, b) } else { (b, a) };
+    {
+        let mut store = ChainStore::open(&path, &genesis).unwrap();
+        store.append(&winner).unwrap();
+        store.append(&loser).unwrap();
+        assert_eq!(store.ledger().tip, winner.id());
+    }
+    let expected;
+    {
+        let mut store = ChainStore::open(&path, &genesis).unwrap();
+        assert!(store.block_by_hash(&loser.id()).is_some());
+        let extension = mined(store.state_at(&loser.id()).unwrap(), &key, vec![]).unwrap();
+        store.append(&extension).unwrap();
+        assert_eq!(store.block(1).unwrap(), Some(loser.clone()));
+        assert!(!store
+            .ledger()
+            .state
+            .0
+            .contains_key(&winner.transactions[0].recipient));
+        assert_eq!(
+            store.ledger().state.0[&loser.transactions[0].recipient].balance,
+            loser.transactions[0].amount
+        );
+        assert_eq!(
+            store.ledger().state.0[&key.verifying_key().to_bytes()].nonce,
+            1
+        );
+        assert_eq!(
+            store
+                .ledger()
+                .state
+                .0
+                .values()
+                .map(|a| a.balance)
+                .sum::<u64>(),
+            1000
+        );
+        expected = store.ledger().clone();
+    }
+    let store = ChainStore::open(&path, &genesis).unwrap();
+    assert_eq!(store.ledger(), &expected);
+    assert!(store.block_by_hash(&winner.id()).is_some());
 }

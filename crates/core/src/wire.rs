@@ -26,7 +26,6 @@ pub fn block(bytes: &[u8]) -> Result<Block, ParseError> {
     }
     let block: Block = serde_json::from_slice(bytes)?;
     if block.transactions.len() > crate::block::MAX_TRANSACTIONS
-        || block.signature.len() != 64
         || block.transactions.iter().any(|tx| tx.signature.len() != 64)
     {
         return Err(ParseError::Limit);

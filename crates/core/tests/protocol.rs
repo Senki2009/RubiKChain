@@ -1,8 +1,8 @@
-use aether_core::{
+use cubik_core::{
     crypto::{hash, merkle_root},
     Account, Block, Error, Genesis, Transaction,
 };
-use ed25519_dalek::{Signer, SigningKey};
+use ed25519_dalek::SigningKey;
 use proptest::prelude::*;
 
 fn key(n: u8) -> SigningKey {
@@ -11,7 +11,7 @@ fn key(n: u8) -> SigningKey {
 fn genesis() -> Genesis {
     Genesis {
         chain_id: 42,
-        authority: key(3).verifying_key().to_bytes(),
+        difficulty_bits: 4,
         allocations: vec![(key(1).verifying_key().to_bytes(), 1000)],
     }
 }
@@ -30,7 +30,7 @@ fn transfer(amount: u64, nonce: u64) -> Transaction {
 fn signed_transfer_fees_and_replay() {
     let mut ledger = genesis().ledger().unwrap();
     let tx = transfer(100, 0);
-    let block = Block::propose(&ledger, &key(3), vec![tx.clone()]).unwrap();
+    let block = mined(&ledger, &key(3), vec![tx.clone()]).unwrap();
     ledger.apply(&block).unwrap();
     assert_eq!(
         ledger.state.0[&tx.sender],
@@ -40,10 +40,15 @@ fn signed_transfer_fees_and_replay() {
         }
     );
     assert_eq!(ledger.state.0[&tx.recipient].balance, 100);
-    assert_eq!(ledger.state.0[&ledger.authority].balance, 2);
+    assert_eq!(
+        ledger.state.0[&key(3).verifying_key().to_bytes()].balance,
+        2
+    );
     let before = ledger.clone();
     assert_eq!(
-        ledger.state.execute(&tx, 42, ledger.authority),
+        ledger
+            .state
+            .execute(&tx, 42, key(3).verifying_key().to_bytes()),
         Err(Error::Nonce)
     );
     assert_eq!(ledger, before);
@@ -82,7 +87,7 @@ fn rejects_overspend_zero_and_arithmetic_overflow_atomically() {
         assert_eq!(
             ledger
                 .state
-                .execute(&transfer(amount, 0), 42, ledger.authority),
+                .execute(&transfer(amount, 0), 42, key(3).verifying_key().to_bytes()),
             Err(error)
         );
         assert_eq!(ledger.state, before);
@@ -91,9 +96,11 @@ fn rejects_overspend_zero_and_arithmetic_overflow_atomically() {
     ledger.state.0.get_mut(&sender).unwrap().nonce = u64::MAX;
     let before = ledger.state.clone();
     assert_eq!(
-        ledger
-            .state
-            .execute(&transfer(1, u64::MAX), 42, ledger.authority),
+        ledger.state.execute(
+            &transfer(1, u64::MAX),
+            42,
+            key(3).verifying_key().to_bytes()
+        ),
         Err(Error::Overflow)
     );
     assert_eq!(ledger.state, before);
@@ -111,7 +118,9 @@ fn recipient_overflow_rolls_back_debit() {
     );
     let before = ledger.state.clone();
     assert_eq!(
-        ledger.state.execute(&transfer(1, 0), 42, ledger.authority),
+        ledger
+            .state
+            .execute(&transfer(1, 0), 42, key(3).verifying_key().to_bytes()),
         Err(Error::Overflow)
     );
     assert_eq!(ledger.state, before);
@@ -139,8 +148,7 @@ fn all_account_alias_patterns_conserve_supply() {
 fn invalid_second_transaction_rolls_back_entire_block() {
     let mut ledger = genesis().ledger().unwrap();
     let before = ledger.clone();
-    let mut block =
-        Block::propose(&ledger, &key(3), vec![transfer(10, 0), transfer(10, 1)]).unwrap();
+    let mut block = mined(&ledger, &key(3), vec![transfer(10, 0), transfer(10, 1)]).unwrap();
     block.transactions[1] = transfer(10, 0);
     block.header.transaction_root = merkle_root(
         &block
@@ -149,15 +157,15 @@ fn invalid_second_transaction_rolls_back_entire_block() {
             .map(Transaction::id)
             .collect::<Vec<_>>(),
     );
-    block.signature = key(3).sign(&block.header.bytes()).to_bytes().to_vec();
+    block.mine(100_000).unwrap();
     assert_eq!(ledger.apply(&block), Err(Error::Nonce));
     assert_eq!(ledger, before);
 }
 
 #[test]
-fn validates_all_block_commitments_and_authority() {
+fn validates_all_block_commitments_and_miner_fees() {
     let ledger = genesis().ledger().unwrap();
-    let valid = Block::propose(&ledger, &key(3), vec![transfer(10, 0)]).unwrap();
+    let valid = mined(&ledger, &key(3), vec![transfer(10, 0)]).unwrap();
     for field in 0..6 {
         let mut block = valid.clone();
         match field {
@@ -166,17 +174,14 @@ fn validates_all_block_commitments_and_authority() {
             2 => block.header.transaction_count += 1,
             3 => block.header.parent[0] ^= 1,
             4 => block.header.chain_id += 1,
-            _ => block.header.proposer = key(2).verifying_key().to_bytes(),
+            _ => block.header.miner = key(2).verifying_key().to_bytes(),
         }
-        block.signature = key(3).sign(&block.header.bytes()).to_bytes().to_vec();
+        block.mine(100_000).unwrap();
         let mut candidate = ledger.clone();
         assert!(candidate.apply(&block).is_err());
         assert_eq!(candidate, ledger);
     }
-    assert_eq!(
-        Block::propose(&ledger, &key(2), vec![]),
-        Err(Error::Authority)
-    );
+    assert!(mined(&ledger, &key(2), vec![]).is_ok());
 }
 
 #[test]
@@ -201,8 +206,8 @@ fn merkle_empty_single_odd_and_order() {
     let a = hash(&[b"a"]);
     let b = hash(&[b"b"]);
     let c = hash(&[b"c"]);
-    assert_eq!(merkle_root(&[]), hash(&[b"aether/empty/v0"]));
-    assert_eq!(merkle_root(&[a]), hash(&[b"aether/leaf/v0", &a]));
+    assert_eq!(merkle_root(&[]), hash(&[b"cubik/empty/v1"]));
+    assert_eq!(merkle_root(&[a]), hash(&[b"cubik/leaf/v1", &a]));
     assert_ne!(merkle_root(&[a, b]), merkle_root(&[b, a]));
     assert_eq!(merkle_root(&[a, b, c]), merkle_root(&[a, b, c, c]));
     // Header transaction_count is mandatory because duplicate-last roots can alias.
@@ -211,7 +216,7 @@ fn merkle_empty_single_odd_and_order() {
 #[test]
 fn canonical_bytes_match_independent_layout() {
     let tx = transfer(10, 7);
-    let mut expected = b"aether/tx/v0".to_vec();
+    let mut expected = b"cubik/tx/v1".to_vec();
     expected.extend([42, 0, 0, 0, 0, 0, 0, 0]);
     expected.extend(tx.sender);
     expected.extend(tx.recipient);
@@ -220,33 +225,32 @@ fn canonical_bytes_match_independent_layout() {
     ]);
     assert_eq!(tx.signing_bytes(), expected);
     let bytes = serde_json::to_vec(&tx).unwrap();
-    assert_eq!(
-        aether_core::wire::transaction(&bytes).unwrap().id(),
-        tx.id()
-    );
+    assert_eq!(cubik_core::wire::transaction(&bytes).unwrap().id(), tx.id());
 }
 
 #[test]
 fn bounded_parsers_reject_malformed_oversize_and_unknown_fields() {
-    assert!(aether_core::wire::transaction(&vec![0; 4097]).is_err());
-    assert!(aether_core::wire::block(&vec![0; 1024 * 1024 + 1]).is_err());
-    assert!(aether_core::wire::transaction(b"{}").is_err());
+    assert!(cubik_core::wire::transaction(&vec![0; 4097]).is_err());
+    assert!(cubik_core::wire::block(&vec![0; 1024 * 1024 + 1]).is_err());
+    assert!(cubik_core::wire::transaction(b"{}").is_err());
     let mut value = serde_json::to_value(transfer(10, 0)).unwrap();
     value["unexpected"] = true.into();
-    assert!(aether_core::wire::transaction(&serde_json::to_vec(&value).unwrap()).is_err());
+    assert!(cubik_core::wire::transaction(&serde_json::to_vec(&value).unwrap()).is_err());
 }
 
 #[test]
-fn block_limits_signature_and_transaction_substitution() {
+fn block_limits_pow_and_transaction_substitution() {
     let ledger = genesis().ledger().unwrap();
     assert_eq!(
-        Block::propose(&ledger, &key(3), vec![transfer(1, 0); 1025]),
+        mined(&ledger, &key(3), vec![transfer(1, 0); 1025]),
         Err(Error::Limit)
     );
-    let mut block = Block::propose(&ledger, &key(3), vec![transfer(1, 0)]).unwrap();
-    block.signature[0] ^= 1;
-    assert_eq!(ledger.clone().apply(&block), Err(Error::Signature));
-    block.signature[0] ^= 1;
+    let mut block = mined(&ledger, &key(3), vec![transfer(1, 0)]).unwrap();
+    while block.id() <= block.header.target {
+        block.header.nonce += 1;
+    }
+    assert_eq!(ledger.clone().apply(&block), Err(Error::ProofOfWork));
+    block.mine(100_000).unwrap();
     block.transactions[0] = transfer(2, 0);
     assert_eq!(ledger.clone().apply(&block), Err(Error::Commitment));
 }
@@ -256,7 +260,9 @@ fn zero_fee_is_invalid_and_supply_bound_is_inclusive() {
     let mut ledger = genesis().ledger().unwrap();
     let tx = Transaction::sign(&key(1), 42, [2; 32], 1, 0, 0);
     assert_eq!(
-        ledger.state.execute(&tx, 42, ledger.authority),
+        ledger
+            .state
+            .execute(&tx, 42, key(3).verifying_key().to_bytes()),
         Err(Error::Amount)
     );
     let mut genesis = genesis();
@@ -270,7 +276,7 @@ proptest! {
         let mut ledger = genesis().ledger().unwrap();
         let before = ledger.state.clone();
         let tx = Transaction::sign(&key(1), 42, key(2).verifying_key().to_bytes(), amount, fee, 0);
-        let result = ledger.state.execute(&tx, 42, ledger.authority);
+        let result = ledger.state.execute(&tx, 42, key(3).verifying_key().to_bytes());
         if amount + fee <= 1000 {
             prop_assert!(result.is_ok());
             prop_assert_eq!(ledger.state.0.values().map(|a| a.balance as u128).sum::<u128>(), 1000);
@@ -282,7 +288,17 @@ proptest! {
 
     #[test]
     fn arbitrary_payloads_do_not_panic(bytes in prop::collection::vec(any::<u8>(), 0..8192)) {
-        let _ = aether_core::wire::transaction(&bytes);
-        let _ = aether_core::wire::block(&bytes);
+        let _ = cubik_core::wire::transaction(&bytes);
+        let _ = cubik_core::wire::block(&bytes);
     }
+}
+
+fn mined(
+    ledger: &cubik_core::Ledger,
+    key: &SigningKey,
+    transactions: Vec<Transaction>,
+) -> cubik_core::Result<Block> {
+    let mut block = Block::candidate(ledger, key.verifying_key().to_bytes(), transactions)?;
+    block.mine(100_000)?;
+    Ok(block)
 }
