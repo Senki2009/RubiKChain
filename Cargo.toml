@@ -1,0 +1,17 @@
+[workspace]
+members = ["crates/core", "crates/storage", "crates/node"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+ed25519-dalek = "2.2"
+sha2 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+redb = "2.6"
+hex = "0.4"

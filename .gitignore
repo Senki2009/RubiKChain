@@ -1,0 +1,11 @@
+/target/
+*.redb
+*.redb.*
+/tools/
+/explorer/node_modules/
+/explorer/.next/
+.env
+*.key
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/corpus/
