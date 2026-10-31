@@ -1,6 +1,6 @@
-use cubik_core::{Block, Genesis, Transaction};
-use cubik_storage::ChainStore;
 use ed25519_dalek::SigningKey;
+use rubik_core::{Block, Genesis, Transaction};
+use rubik_storage::ChainStore;
 
 fn setup() -> (Genesis, SigningKey) {
     let key = SigningKey::from_bytes(&[7; 32]);
@@ -91,10 +91,10 @@ fn restart_rejects_tampered_block_and_tip_metadata() {
 }
 
 fn mined(
-    ledger: &cubik_core::Ledger,
+    ledger: &rubik_core::Ledger,
     key: &SigningKey,
     transactions: Vec<Transaction>,
-) -> cubik_core::Result<Block> {
+) -> rubik_core::Result<Block> {
     let mut block = Block::candidate(ledger, key.verifying_key().to_bytes(), transactions)?;
     block.mine(100_000)?;
     Ok(block)

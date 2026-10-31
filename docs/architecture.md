@@ -1,4 +1,4 @@
-# CubiKChain architecture and roadmap
+# RubiKChain architecture and roadmap
 
 ## Current boundaries
 
@@ -15,9 +15,9 @@ flowchart LR
   Replay --> Branches
 ```
 
-`cubik-core` contains crypto, transactions, account execution, block formats,
-PoW and the branch graph. `cubik-storage` owns the graph and database; only valid
-blocks enter the durable arrival log. `cubik-node` is currently a local CLI demo.
+`rubik-core` contains crypto, transactions, account execution, block formats,
+PoW and the branch graph. `rubik-storage` owns the graph and database; only valid
+blocks enter the durable arrival log. `rubik-node` is a configurable local Tokio actor and CLI.
 No network or frontend stubs are presented as live functionality.
 
 ## Decisions
@@ -39,7 +39,7 @@ block and canonical tip. Cargo.lock pins the tested dependency resolution.
 References for the underlying concepts, not protocol compatibility claims:
 [PoW target](https://developer.bitcoin.org/reference/block_chain.html) and
 [chainwork](https://bitcoincore.org/en/doc/0.16.2/rpc/blockchain/getblockheader/).
-CubiKChain has its own encoding and account model and is not a Bitcoin fork.
+RubiKChain has its own encoding and account model and is not a Bitcoin fork.
 
 ## Minimum viable network (next target)
 
@@ -53,7 +53,8 @@ Expose only real chain data in the explorer. Reproduce with Docker Compose.
 |---|---|---|
 | Ledger | Signatures, arithmetic, rollback, persistence | Implemented |
 | PoW | Work validation, bounded mining, forks, reorg and restart tests | Implemented; see testing.md |
-| Wallet/mempool | Secure key files, nonce dependencies, fee ordering, reorg reinsertion | Planned |
+| Mempool/node | Nonce reservations, fee ordering, reorg recovery, lifecycle | Implemented; see node.md |
+| Wallet | Secure key generation and encrypted key files | Planned |
 | P2P | libp2p gossip + bounded ancestor requests; three-process partition/rejoin | Planned |
 | API/explorer | Axum REST and Next.js real-data views with error/offline states | Planned |
 | Deployment | Docker Compose, CI integration flows, fuzz campaigns and benchmarks | Planned; core CI exists |
@@ -63,10 +64,10 @@ Expose only real chain data in the explorer. Reproduce with Docker Compose.
 Tokio command loop with one ledger writer; libp2p Noise/Yamux, bootstrap peers
 and optional mDNS; Gossipsub announcements and bounded request-response fetches.
 Handshake binds version, chain ID and genesis. Validate parents first, never trust
-reported work. Stop/rebuild mining jobs on canonical-tip changes. Mempool must
-revalidate disconnected transactions after reorg; this is not implemented yet.
+reported work. The current actor already discards stale candidates and revalidates disconnected
+transactions after reorg; connect the future network adapters to its bounded handle.
 
-Initial budgets to test: 1 MiB message, 1024 queued commands, 10-second fetch
+Initial budgets to test: 1 MiB message, at most 128 queued commands, 10-second fetch
 timeout, per-peer request/byte budgets, bounded in-flight blocks and capped peers.
 Add total history/branch admission budgets before exposing easy PoW to strangers.
 The current in-process graph intentionally has no orphan queue or pruning.
@@ -79,3 +80,11 @@ does not stabilize block intervals. Future retargeting requires timestamp rules,
 median-time validation, change bounds and manipulation tests. Subsidies need an
 explicit supply schedule and overflow rules. PoS/hybrid consensus is out of the
 current plan. Power-loss fault injection and independent review remain outstanding.
+
+## Local node milestone
+
+Tokio supplies scheduling, bounded mpsc commands and Ctrl+C. Tracing emits JSON
+events to stderr without private keys. Mempool reservations and reorg policy are
+detailed in [node.md](node.md). Selection and disk work are synchronous and may
+delay commands; no latency guarantee is claimed. Mining alone is sliced into
+bounded work chunks, and missed ticks are skipped. The mempool is not persisted.

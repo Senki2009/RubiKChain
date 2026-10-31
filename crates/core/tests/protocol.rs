@@ -1,9 +1,9 @@
-use cubik_core::{
+use ed25519_dalek::SigningKey;
+use proptest::prelude::*;
+use rubik_core::{
     crypto::{hash, merkle_root},
     Account, Block, Error, Genesis, Transaction,
 };
-use ed25519_dalek::SigningKey;
-use proptest::prelude::*;
 
 fn key(n: u8) -> SigningKey {
     SigningKey::from_bytes(&[n; 32])
@@ -206,8 +206,8 @@ fn merkle_empty_single_odd_and_order() {
     let a = hash(&[b"a"]);
     let b = hash(&[b"b"]);
     let c = hash(&[b"c"]);
-    assert_eq!(merkle_root(&[]), hash(&[b"cubik/empty/v1"]));
-    assert_eq!(merkle_root(&[a]), hash(&[b"cubik/leaf/v1", &a]));
+    assert_eq!(merkle_root(&[]), hash(&[b"rubik/empty/v1"]));
+    assert_eq!(merkle_root(&[a]), hash(&[b"rubik/leaf/v1", &a]));
     assert_ne!(merkle_root(&[a, b]), merkle_root(&[b, a]));
     assert_eq!(merkle_root(&[a, b, c]), merkle_root(&[a, b, c, c]));
     // Header transaction_count is mandatory because duplicate-last roots can alias.
@@ -216,7 +216,7 @@ fn merkle_empty_single_odd_and_order() {
 #[test]
 fn canonical_bytes_match_independent_layout() {
     let tx = transfer(10, 7);
-    let mut expected = b"cubik/tx/v1".to_vec();
+    let mut expected = b"rubik/tx/v1".to_vec();
     expected.extend([42, 0, 0, 0, 0, 0, 0, 0]);
     expected.extend(tx.sender);
     expected.extend(tx.recipient);
@@ -225,17 +225,17 @@ fn canonical_bytes_match_independent_layout() {
     ]);
     assert_eq!(tx.signing_bytes(), expected);
     let bytes = serde_json::to_vec(&tx).unwrap();
-    assert_eq!(cubik_core::wire::transaction(&bytes).unwrap().id(), tx.id());
+    assert_eq!(rubik_core::wire::transaction(&bytes).unwrap().id(), tx.id());
 }
 
 #[test]
 fn bounded_parsers_reject_malformed_oversize_and_unknown_fields() {
-    assert!(cubik_core::wire::transaction(&vec![0; 4097]).is_err());
-    assert!(cubik_core::wire::block(&vec![0; 1024 * 1024 + 1]).is_err());
-    assert!(cubik_core::wire::transaction(b"{}").is_err());
+    assert!(rubik_core::wire::transaction(&vec![0; 4097]).is_err());
+    assert!(rubik_core::wire::block(&vec![0; 1024 * 1024 + 1]).is_err());
+    assert!(rubik_core::wire::transaction(b"{}").is_err());
     let mut value = serde_json::to_value(transfer(10, 0)).unwrap();
     value["unexpected"] = true.into();
-    assert!(cubik_core::wire::transaction(&serde_json::to_vec(&value).unwrap()).is_err());
+    assert!(rubik_core::wire::transaction(&serde_json::to_vec(&value).unwrap()).is_err());
 }
 
 #[test]
@@ -288,16 +288,16 @@ proptest! {
 
     #[test]
     fn arbitrary_payloads_do_not_panic(bytes in prop::collection::vec(any::<u8>(), 0..8192)) {
-        let _ = cubik_core::wire::transaction(&bytes);
-        let _ = cubik_core::wire::block(&bytes);
+        let _ = rubik_core::wire::transaction(&bytes);
+        let _ = rubik_core::wire::block(&bytes);
     }
 }
 
 fn mined(
-    ledger: &cubik_core::Ledger,
+    ledger: &rubik_core::Ledger,
     key: &SigningKey,
     transactions: Vec<Transaction>,
-) -> cubik_core::Result<Block> {
+) -> rubik_core::Result<Block> {
     let mut block = Block::candidate(ledger, key.verifying_key().to_bytes(), transactions)?;
     block.mine(100_000)?;
     Ok(block)

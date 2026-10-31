@@ -1,6 +1,6 @@
 //! Durable arrival log of validated branches, with atomic canonical-tip updates.
-use cubik_core::{chain::Chain, Block, Genesis, Hash, Ledger};
 use redb::{Database, ReadableTable, ReadableTableMetadata, TableDefinition};
+use rubik_core::{chain::Chain, Block, Genesis, Hash, Ledger};
 use std::path::Path;
 
 // Keep table names to detect and reject incompatible existing genesis metadata.
@@ -24,7 +24,7 @@ impl ChainStore {
             let stored = meta.get("genesis")?.map(|v| v.value().to_vec());
             match stored {
                 Some(id) if id != chain.ledger().tip => {
-                    return Err("genesis mismatch: use a new CubiKChain PoW database".into())
+                    return Err("genesis mismatch: use a new RubiKChain PoW database".into())
                 }
                 Some(_) => {}
                 None => {
@@ -45,7 +45,7 @@ impl ChainStore {
                 if sequence.value() != chain.len() as u64 + 1 {
                     return Err("corrupt arrival index".into());
                 }
-                chain.insert(cubik_core::wire::block(bytes.value())?)?;
+                chain.insert(rubik_core::wire::block(bytes.value())?)?;
             }
             let meta = read.open_table(META)?;
             if meta.get("tip")?.ok_or("missing tip")?.value() != chain.ledger().tip {
@@ -68,7 +68,7 @@ impl ChainStore {
     /// Accept a tip extension or valid side branch. Unknown parents must be fetched first.
     pub fn append(&mut self, block: &Block) -> Result<()> {
         let bytes = serde_json::to_vec(block)?;
-        cubik_core::wire::block(&bytes)?;
+        rubik_core::wire::block(&bytes)?;
         let next = self.chain.validate(block)?;
         let best = if self.chain.preferred(&next) {
             next.tip

@@ -16,5 +16,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: cargo run --locked -p cubik-node -- demo ci-demo.redb
-      - run: cargo run --locked -p cubik-node -- demo ci-demo.redb
+      - run: cargo run --locked -p rubik-node -- demo ci-demo.redb
+      - run: cargo run --locked -p rubik-node -- demo ci-demo.redb
+      - run: cargo run --locked -p rubik-node -- init-demo ci-node.json
+      - run: cargo run --locked -p rubik-node -- run ci-node.json

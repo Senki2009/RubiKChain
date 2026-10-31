@@ -14,7 +14,7 @@ pub struct State(pub BTreeMap<Address, Account>);
 
 impl State {
     pub fn root(&self) -> Hash {
-        let mut bytes = b"cubik/state/v1".to_vec();
+        let mut bytes = b"rubik/state/v1".to_vec();
         bytes.extend((self.0.len() as u64).to_le_bytes());
         for (address, account) in &self.0 {
             bytes.extend(address);
@@ -74,7 +74,7 @@ impl Genesis {
             }
         }
         let tip = hash(&[
-            b"cubik/genesis/v1",
+            b"rubik/genesis/v1",
             &self.chain_id.to_le_bytes(),
             &[self.difficulty_bits],
             &state.root(),

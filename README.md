@@ -1,4 +1,4 @@
-# CubiKChain
+# RubiKChain
 
 [Документация на русском](README.ru.md)
 
@@ -13,7 +13,9 @@ unsuitable for real-value assets; not yet a multi-node network.
 * Bounded CPU mining, exact target validation and cumulative-work fork choice.
 * Deterministic equal-work ties (smaller tip hash), branch validation and state reorganization.
 * redb persistence of all accepted branches, atomic tip updates and verified restart replay.
-* Local CLI demo, property/integration tests and Linux/Windows CI configuration.
+* Bounded nonce-aware mempool, fee ordering and reorg transaction recovery.
+* Configurable Tokio node with bounded command queue, chunked mining and graceful shutdown.
+* Local CLI demos, JSON logs, property/integration tests and Linux/Windows CI configuration.
 
 Miners receive transaction fees only; no subsidy, inflation, timestamps or
 retargeting in v1. Transactions are signed; blocks are authorized by work, not by
@@ -26,8 +28,8 @@ or a compatible MinGW-w64 compiler with the Rust GNU target.
 
 ```sh
 cargo test --workspace --locked
-cargo run --locked -p cubik-node -- demo cubik-pow.redb
-cargo run --locked -p cubik-node -- demo cubik-pow.redb
+cargo run --locked -p rubik-node -- demo rubik-pow.redb
+cargo run --locked -p rubik-node -- demo rubik-pow.redb
 ```
 
 Each run mines a transfer of 100 units with fee 1. After two runs: height 2,
@@ -40,25 +42,37 @@ On the original Windows development machine:
 ```powershell
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$PWD\tools\winlibs\mingw64\bin;$env:PATH"
 ./scripts/check.ps1
-cargo run --locked -p cubik-node -- demo cubik-pow.redb
+cargo run --locked -p rubik-node -- demo rubik-pow.redb
 ```
 
 `tools/` contains ignored local toolchains; it is not part of the repository.
+
+## Run the configurable node
+
+```sh
+cargo run --locked -p rubik-node -- init-demo node.json
+cargo run --locked -p rubik-node -- run node.json
+```
+
+The generated config stops after two mined blocks. Set `stop_after_blocks` to
+null for continued operation; Ctrl+C shuts down. No HTTP/P2P port is opened yet.
+See [node configuration and mempool policy](docs/node.md). Mempool is volatile;
+confirmed history survives restarts.
 
 ## Breaking protocol change
 
 Use a **new database**. Protocol v1 changes genesis, transaction signing domains,
 block encoding and consensus. Old signatures and database histories are not
 migrated. Opening an old database fails the genesis check rather than resetting
-or overwriting it. Demo chain ID is now 2026103101.
+or overwriting it. Demo chain ID is now 2026103102.
 
 ## Repository and next milestones
 
 `crates/core`: deterministic ledger, PoW, branch selection and bounded parsers.
-`crates/storage`: durable branch log and replay. `crates/node`: local demonstration.
+`crates/storage`: durable branch log and replay. `crates/node`: configurable local process and actor handle.
 `fuzz/`: parser fuzz targets, not yet run in a sustained campaign.
 
-Planned: secure wallet lifecycle, mempool, libp2p synchronization, Axum API,
+Planned: secure wallet lifecycle, libp2p synchronization, Axum API,
 Next.js explorer using real chain data, and Docker Compose testnet. PoS and
 hybrid voting are not part of the current roadmap.
 

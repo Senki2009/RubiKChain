@@ -1,4 +1,4 @@
-# CubiKChain engineering journal
+# RubiKChain engineering journal
 
 ## 2026-10-31 — original ledger milestone
 
@@ -10,8 +10,8 @@ refer to the previous authority protocol, not the new PoW release.
 
 ## 2026-10-31 — rebrand and consensus change
 
-User selected CubiKChain and PoW. Renamed crates to cubik-core, cubik-storage and
-cubik-node; updated documentation, CI, fuzz references and protocol domains.
+User selected RubiKChain and PoW. Renamed crates to rubik-core, rubik-storage and
+rubik-node; updated documentation, CI, fuzz references and protocol domains.
 The workspace directory stays D:/blockchainw because it is not a brand name.
 The existing Git history is preserved; historical commits retain original names.
 
@@ -26,3 +26,18 @@ No automatic production mining, no peer service and no background CPU jobs were
 started. Next: bounded mempool and three-node libp2p propagation/synchronization,
 then the API/explorer. Dynamic difficulty needs a separate timing specification.
 Final executed verification is recorded in testing.md.
+
+## 2026-10-31 — RubiKChain, mempool and node lifecycle
+
+Renamed core packages, CLI, protocol domains and the private GitHub repository
+to RubiKChain at the user's request. New fixture chain ID: 2026103102. Historical
+commits remain unchanged. Separate in-progress website files were not edited.
+
+Added conservative contiguous-nonce reservations, bounded serialized-byte/count
+pool limits, executable fee priority and disconnected-transaction recovery. Added
+a Tokio single-writer actor, bounded fail-fast command queue, config validation,
+chunked mining invalidation, JSON tracing and shutdown. CLI supports config
+generation, run, startup signed-transfer files, Ctrl+C and finite mining runs.
+
+Prior PoW GitHub CI passed. Local tests exercise reorg recovery, resource limits,
+process restart and shutdown. P2P, secure wallet lifecycle and HTTP remain planned.

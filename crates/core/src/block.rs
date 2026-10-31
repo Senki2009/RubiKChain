@@ -22,7 +22,7 @@ pub struct Header {
 
 impl Header {
     pub fn bytes(&self) -> Vec<u8> {
-        let mut bytes = b"cubik/block/v1".to_vec();
+        let mut bytes = b"rubik/block/v1".to_vec();
         bytes.extend(self.chain_id.to_le_bytes());
         bytes.extend(self.height.to_le_bytes());
         bytes.extend(self.parent);

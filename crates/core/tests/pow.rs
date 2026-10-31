@@ -1,5 +1,5 @@
-use cubik_core::{chain::Chain, pow, Block, Error, Genesis, Ledger};
 use proptest::prelude::*;
+use rubik_core::{chain::Chain, pow, Block, Error, Genesis, Ledger};
 
 fn genesis() -> Genesis {
     Genesis {

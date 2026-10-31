@@ -1,4 +1,4 @@
-# CubiKChain
+# RubiKChain
 
 Учебный блокчейн на Rust. Текущий протокол **v1: Proof-of-Work на SHA-256**.
 Проект экспериментальный; для активов с реальной стоимостью не предназначен.
@@ -11,6 +11,8 @@
 * CPU-майнинг с лимитом попыток; проверка хеша и заданной в genesis сложности.
 * Выбор ветки по накопленной работе, разрешение равенства по меньшему хешу вершины.
 * Реорганизация состояния, сохранение боковых веток и проверка истории при перезапуске.
+* Ограниченный mempool: проверка nonce, резервирование баланса, приоритет комиссий и возврат транзакций после reorg.
+* Процесс узла на Tokio: JSON-конфигурация, очередь команд, логи и остановка майнинга.
 * CLI-демонстрация, тесты и CI для Linux/Windows.
 
 Майнер получает комиссии. Эмиссии, пересчёта сложности и окончательной
@@ -23,8 +25,8 @@
 
 ```sh
 cargo test --workspace --locked
-cargo run --locked -p cubik-node -- demo cubik-pow.redb
-cargo run --locked -p cubik-node -- demo cubik-pow.redb
+cargo run --locked -p rubik-node -- demo rubik-pow.redb
+cargo run --locked -p rubik-node -- demo rubik-pow.redb
 ```
 
 После двух запусков: высота 2, накопленная работа 512; Alice — 999798,
@@ -36,16 +38,27 @@ Bob — 200, майнер — 2. Ключи демонстрации заран�
 ```powershell
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$PWD\tools\winlibs\mingw64\bin;$env:PATH"
 ./scripts/check.ps1
-cargo run --locked -p cubik-node -- demo cubik-pow.redb
+cargo run --locked -p rubik-node -- demo rubik-pow.redb
 ```
 
 **Нужна новая база данных.** Старый протокол несовместим: изменились genesis,
 форматы блоков и домены подписи. Старые базы не удаляются и не перезаписываются;
 при попытке открыть их новая версия сообщает об ошибке genesis.
 
+## Запуск процесса узла
+
+```sh
+cargo run --locked -p rubik-node -- init-demo node.json
+cargo run --locked -p rubik-node -- run node.json
+```
+
+По умолчанию — два добытых блока, затем выход. Для постоянной работы задайте
+`stop_after_blocks: null`; остановка — Ctrl+C. P2P и HTTP пока не включены.
+[Конфигурация и правила mempool](docs/node.md).
+
 ## Дальше
 
-Mempool → P2P и синхронизация трёх узлов → HTTP API → обозреватель → Docker Compose.
+P2P и синхронизация трёх узлов → HTTP API → обозреватель → Docker Compose.
 PoS и гибридный консенсус исключены из текущего плана. Автоматическая сложность
 потребует отдельной спецификации времени блоков и тестов против манипуляций.
 

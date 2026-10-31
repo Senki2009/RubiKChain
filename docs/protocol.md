@@ -1,4 +1,4 @@
-# CubiKChain v1 — fixed-difficulty Proof-of-Work
+# RubiKChain v1 — fixed-difficulty Proof-of-Work
 
 Normative for this implementation. All monetary amounts and nonces are u64.
 Integers are unsigned little-endian unless stated otherwise. H is single SHA-256.
@@ -10,18 +10,18 @@ JSON is a storage/transport representation, never the canonical hash input.
 Addresses are 32-byte Ed25519 public keys (recipient bytes need not be validated
 until used to sign). Transfer signing bytes:
 
-`cubik/tx/v1 || chain_id:u64 || sender:32 || recipient:32 || amount:u64 || fee:u64 || nonce:u64`.
+`rubik/tx/v1 || chain_id:u64 || sender:32 || recipient:32 || amount:u64 || fee:u64 || nonce:u64`.
 
 Strict Ed25519 verification; signature exactly 64 bytes. ID:
-`H(cubik/txid/v1 || signing_bytes || signature:64)`.
+`H(rubik/txid/v1 || signing_bytes || signature:64)`.
 
 State is a BTreeMap ordered by raw address bytes. Root:
-`H(cubik/state/v1 || count:u64 || (address:32 || balance:u64 || nonce:u64)*)`.
+`H(rubik/state/v1 || count:u64 || (address:32 || balance:u64 || nonce:u64)*)`.
 Zero accounts remain. Allocations must be unique; sum must fit u64.
 Genesis difficulty_bits is one byte in 1..=24. Genesis identity:
-`H(cubik/genesis/v1 || chain_id:u64 || difficulty_bits:u8 || initial_state_root:32)`.
+`H(rubik/genesis/v1 || chain_id:u64 || difficulty_bits:u8 || initial_state_root:32)`.
 Genesis height and chainwork are zero; its identity is the initial tip. Every
-new deployment must use a unique chain ID. The demo uses 2026103101 and 8 bits.
+new deployment must use a unique chain ID. The demo uses 2026103102 and 8 bits.
 
 Validate chain ID, positive amount and fee, signature, exact sender nonce,
 checked amount+fee, funds and checked nonce increment. Debit sender, increment
@@ -33,12 +33,12 @@ always equal genesis supply. There is no coinbase or subsidy.
 
 ## Merkle tree and block
 
-Leaf `H(cubik/leaf/v1 || tx_id:32)`; branch
-`H(cubik/branch/v1 || left:32 || right:32)`. Duplicate the last node at odd levels.
-Empty root `H(cubik/empty/v1)`. Header count disambiguates duplicate-last trees.
+Leaf `H(rubik/leaf/v1 || tx_id:32)`; branch
+`H(rubik/branch/v1 || left:32 || right:32)`. Duplicate the last node at odd levels.
+Empty root `H(rubik/empty/v1)`. Header count disambiguates duplicate-last trees.
 
 Header bytes:
-`cubik/block/v1 || chain_id:u64 || height:u64 || parent:32 || miner:32 || transaction_count:u64 || transaction_root:32 || state_root:32 || target:32 || nonce:u64`.
+`rubik/block/v1 || chain_id:u64 || height:u64 || parent:32 || miner:32 || transaction_count:u64 || transaction_root:32 || state_root:32 || target:32 || nonce:u64`.
 
 Block ID is H(header bytes). Blocks have no signature. Changing miner, nonce,
 parent, target or any commitment changes the work challenge. Limit: 1024 transfers
@@ -89,3 +89,10 @@ work and full per-block snapshots are intended for local experiments; memory
 and disk are not bounded over total history. Networking must add admission and
 retention limits before public exposure. Resource pruning and difficulty changes
 require a separately specified upgrade.
+
+## RubiKChain name transition
+
+The new `rubik/*/v1` domains deliberately separate this chain from earlier brand
+builds. Demo chain ID changed to 2026103102. Old databases and signed transactions
+are not migrated. Mempool policies in node.md are local admission policies, not
+new block validity rules. Valid blocks need not follow local fee ordering.
