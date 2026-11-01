@@ -16,6 +16,7 @@ unsuitable for real-value assets. Supports an experimental multi-node localhost 
 * Bounded nonce-aware mempool, fee ordering and reorg transaction recovery.
 * Configurable Tokio node with bounded command queue, chunked mining and graceful shutdown.
 * libp2p TCP/Noise/Yamux peer exchange, bounded block sync and reconnect recovery.
+* Loopback HTTP API for status, blocks, accounts and signed transfers with reorg-aware lookup.
 * Local CLI demos, JSON logs, property/integration tests and Linux/Windows CI configuration.
 
 Miners receive transaction fees only; no subsidy, inflation, timestamps or
@@ -56,7 +57,7 @@ cargo run --locked -p rubik-node -- run node.json
 ```
 
 The generated config stops after two mined blocks. Set `stop_after_blocks` to
-null for continued operation; Ctrl+C shuts down. P2P is opt-in through `network`; HTTP is not implemented.
+null for continued operation; Ctrl+C shuts down. P2P is opt-in through `network`; HTTP is opt-in through `api`.
 See [node configuration and mempool policy](docs/node.md). Mempool is volatile;
 confirmed history survives restarts.
 
@@ -73,7 +74,7 @@ or overwriting it. Demo chain ID is now 2026103102.
 `crates/storage`: durable branch log and replay. `crates/node`: configurable local process and actor handle.
 `fuzz/`: parser fuzz targets, not yet run in a sustained campaign.
 
-Planned: secure wallet lifecycle, networking hardening, Axum API,
+Planned: secure wallet lifecycle, networking hardening,
 Next.js explorer using real chain data, and Docker Compose testnet. PoS and
 hybrid voting are not part of the current roadmap.
 
@@ -98,3 +99,5 @@ cargo run --locked -p rubik-node -- run testnet/node3.json
 [Network tutorial, protocol and limits](docs/network.md). These are real processes
 using TCP/Noise streams. Default testnet binds localhost only. On restarting
 node 1, omit the already-submitted transfer file.
+
+[HTTP API and signed-transfer example](docs/api.md). Generated testnet API ports: 42001–42003.

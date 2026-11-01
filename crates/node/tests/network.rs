@@ -5,6 +5,7 @@ use tokio::time::{sleep, timeout, Duration};
 
 fn config(dir: &std::path::Path, name: &str, seeds: Vec<String>) -> Config {
     Config {
+        api: None,
         database: dir
             .join(format!("{name}.redb"))
             .to_string_lossy()

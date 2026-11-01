@@ -8,6 +8,7 @@ fn key() -> SigningKey {
 }
 fn config(dir: &std::path::Path) -> Config {
     Config {
+        api: None,
         database: dir.join("node.redb").to_string_lossy().into_owned(),
         genesis: Genesis {
             chain_id: 42,

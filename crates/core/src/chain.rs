@@ -6,6 +6,8 @@ pub struct Chain {
     states: BTreeMap<Hash, Ledger>,
     blocks: BTreeMap<Hash, Block>,
     best: Hash,
+    canonical: BTreeMap<u64, Hash>,
+    transactions: BTreeMap<Hash, Vec<Hash>>,
 }
 
 impl Chain {
@@ -16,6 +18,8 @@ impl Chain {
             states: BTreeMap::from([(best, ledger)]),
             blocks: BTreeMap::new(),
             best,
+            canonical: BTreeMap::new(),
+            transactions: BTreeMap::new(),
         })
     }
     pub fn ledger(&self) -> &Ledger {
@@ -58,19 +62,37 @@ impl Chain {
         if changed {
             self.best = next.tip;
         }
+        for tx in &block.transactions {
+            self.transactions.entry(tx.id()).or_default().push(next.tip);
+        }
         self.blocks.insert(next.tip, block);
         self.states.insert(next.tip, next);
+        if changed {
+            let mut id = self.best;
+            let height = self.ledger().height;
+            self.canonical.retain(|h, _| *h <= height);
+            while let Some(block) = self.blocks.get(&id) {
+                if self.canonical.get(&block.header.height) == Some(&id) {
+                    break;
+                }
+                self.canonical.insert(block.header.height, id);
+                id = block.header.parent;
+            }
+        }
         Ok(changed)
     }
 
     pub fn canonical_block(&self, height: u64) -> Option<&Block> {
-        if height == 0 || height > self.ledger().height {
-            return None;
-        }
-        let mut block = self.blocks.get(&self.best)?;
-        while block.header.height > height {
-            block = self.blocks.get(&block.header.parent)?;
-        }
-        Some(block)
+        self.canonical
+            .get(&height)
+            .and_then(|id| self.blocks.get(id))
+    }
+
+    /// Return a transaction's canonical inclusion, if any. Reorg-aware, no history scan.
+    pub fn transaction_block(&self, id: &Hash) -> Option<&Block> {
+        self.transactions.get(id)?.iter().find_map(|block_id| {
+            let block = self.blocks.get(block_id)?;
+            (self.canonical.get(&block.header.height) == Some(block_id)).then_some(block)
+        })
     }
 }

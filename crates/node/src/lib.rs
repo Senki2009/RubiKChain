@@ -9,11 +9,14 @@ use tokio::{
 };
 
 type Reply<T> = oneshot::Sender<Result<T, String>>;
+pub mod api;
 pub mod network;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    #[serde(default)]
+    pub api: Option<api::ApiConfig>,
     pub database: String,
     pub genesis: Genesis,
     pub miner: Address,
@@ -32,6 +35,9 @@ pub struct Config {
 
 impl Config {
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(api) = &self.api {
+            api.validate()?;
+        }
         self.genesis.ledger().map_err(|e| e.to_string())?;
         if let Some(network) = &self.network {
             network.validate()?;
@@ -68,6 +74,7 @@ pub struct Status {
 }
 
 enum Command {
+    Query(api::Read, Reply<serde_json::Value>),
     Submit(Vec<u8>, Reply<Hash>),
     Import(Vec<u8>, Reply<Hash>),
     Status(Reply<Status>),
@@ -228,6 +235,9 @@ pub fn start(config: Config) -> Result<(Handle, JoinHandle<Result<Status, String
         loop {
             tokio::select! {
                 command = receiver.recv() => match command {
+                    Some(Command::Query(query, reply)) => {
+                        let _ = reply.send(api::read(&node, query));
+                    }
                     Some(Command::Submit(bytes, reply)) => {
                         let result = rubik_core::wire::transaction(&bytes).map_err(|e| e.to_string())
                             .and_then(|tx| node.pool.insert(tx, node.store.ledger()).map_err(|e| e.to_string()));

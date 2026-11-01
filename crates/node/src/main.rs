@@ -98,6 +98,8 @@ async fn run(
         .iter()
         .map(|p| read_bounded(p, 4096))
         .collect::<Result<_, _>>()?;
+    let api_config = config.api.clone();
+    let genesis = config.genesis.clone();
     let (handle, mut task) = rubik_node::start(config)?;
     for bytes in payloads {
         if let Err(error) = handle.submit(bytes).await {
@@ -106,6 +108,18 @@ async fn run(
             return Err(error.into());
         }
     }
+    let server = if let Some(api) = api_config {
+        match rubik_node::api::start(handle.clone(), api, &genesis).await {
+            Ok(server) => Some(server),
+            Err(error) => {
+                let _ = handle.shutdown().await;
+                let _ = task.await;
+                return Err(error.into());
+            }
+        }
+    } else {
+        None
+    };
     let status = tokio::select! {
         result = &mut task => result??,
         signal = tokio::signal::ctrl_c() => {
@@ -115,6 +129,9 @@ async fn run(
             task.await??
         }
     };
+    if let Some(server) = server {
+        server.shutdown().await?;
+    }
     println!("{}", serde_json::to_string(&status)?);
     Ok(())
 }
@@ -122,6 +139,7 @@ async fn run(
 fn demo_config() -> rubik_node::Config {
     let alice = SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes();
     rubik_node::Config {
+        api: None,
         database: "rubik-node.redb".into(),
         genesis: Genesis {
             chain_id: 2026103102,
@@ -154,6 +172,13 @@ fn init_testnet(directory: &str) -> Result<(), Box<dyn std::error::Error + Send 
         config.miner = SigningKey::from_bytes(&[3 + index as u8; 32])
             .verifying_key()
             .to_bytes();
+        config.api = Some(rubik_node::api::ApiConfig {
+            listen: format!("127.0.0.1:{}", 42001 + index).parse()?,
+            allowed_origins: vec![
+                "http://localhost:3000".into(),
+                "http://127.0.0.1:3000".into(),
+            ],
+        });
         config.network = Some(rubik_node::network::NetworkConfig {
             listen: format!("/ip4/127.0.0.1/tcp/{}", 41001 + index),
             bootstrap: if index == 0 {
@@ -181,6 +206,10 @@ fn init_testnet(directory: &str) -> Result<(), Box<dyn std::error::Error + Send 
     std::fs::write(
         std::path::Path::new(directory).join("transfer.json"),
         serde_json::to_vec_pretty(&tx)?,
+    )?;
+    std::fs::write(
+        std::path::Path::new(directory).join("transfer-http.json"),
+        serde_json::to_vec_pretty(&rubik_node::api::SignedTransaction::from(&tx))?,
     )?;
     println!(
         "RubiKChain three-node localhost testnet created; public test allocation, no real assets."

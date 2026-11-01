@@ -55,6 +55,10 @@ impl ChainStore {
         Ok(Self { db, chain })
     }
 
+    pub fn transaction_block(&self, id: &Hash) -> Option<&Block> {
+        self.chain.transaction_block(id)
+    }
+
     pub fn ledger(&self) -> &Ledger {
         self.chain.ledger()
     }

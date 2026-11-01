@@ -54,3 +54,14 @@ Added three-node TCP tests for transaction relay, mining, observer restart and
 competing histories; a separate test launches three OS processes and a late
 observer. CLI now generates a localhost testnet. No explorer files were edited.
 Protocol v1 and existing RubiKChain databases remain compatible.
+
+## 2026-11-01 — localhost HTTP API
+
+Added Axum endpoints for status, canonical block pagination, block/hash lookup,
+accounts, pending/confirmed transaction lookup and signed transfer submission.
+Reads run through the node actor. Canonical height and transaction inclusion
+indexes are reconstructed from the existing arrival log and updated on reorg.
+HTTP uses hex identifiers and decimal strings, bounded bodies/handlers/rate,
+explicit browser origins and loopback bindings. CLI owns server shutdown; testnet
+generation adds three API ports and a separate HTTP-format signed fixture.
+Protocol and persisted RubiKChain v1 histories are unchanged.

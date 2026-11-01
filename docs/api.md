@@ -23,18 +23,72 @@ files fail genesis validation. Alice eventually exhausts her finite allocation.
 Run `cargo doc --workspace --no-deps`. Ledger construction fields are trusted Rust
 interfaces, not remote input. External payloads must use bounded decoding.
 
-## Planned HTTP/explorer
+## HTTP API (local development)
 
-Axum REST: `/v1/status`, `/v1/blocks`, `/v1/blocks/{height-or-hash}`,
-`/v1/transactions/{hash}`, `/v1/accounts/{address}`, `POST /v1/transactions`.
-No validator-registration endpoint: current consensus is PoW. Status should expose
-observed local peers, tip, chainwork and difficulty. There is no global miner count;
-an address receiving fees is not a reliable miner identity. Never fabricate hashrate.
+The CLI enables Axum when config contains:
 
-Hex identifiers, decimal-string integer amounts/work, bounded pagination, request
-limits and restricted CORS. Transaction submission is not confirmation. Explorer
-must handle reorgs, absent data and offline nodes explicitly. None of these HTTP
-routes or frontend views is implemented yet.
+```json
+"api": {
+  "listen": "127.0.0.1:42001",
+  "allowed_origins": ["http://localhost:3000", "http://127.0.0.1:3000"]
+}
+```
+
+Omitting `api` or setting it to null disables HTTP. Only loopback bindings are
+accepted. `init-testnet` creates API ports 42001–42003 and a `transfer-http.json`
+fixture. Existing RubiKChain v1 databases remain compatible.
+
+| Method and route | Result |
+| --- | --- |
+| GET `/v1/status` | Chain ID, genesis, difficulty, tip, chainwork, state root, mempool and observed peer counts |
+| GET `/v1/blocks?limit=10&before=100` | Canonical block summaries descending, excluding `before`; limit 1–20 |
+| GET `/v1/blocks/{height-or-hash}` | Full block, transactions and `canonical` flag; hash may identify a side branch |
+| GET `/v1/accounts/{address}` | Confirmed balance and next nonce; absent account returns `exists:false`, balance/nonce `"0"` |
+| GET `/v1/transactions/{hash}` | Pending or canonically confirmed transaction; confirmed includes block, height and confirmations |
+| POST `/v1/transactions` | Validate signed transfer and admit to mempool; HTTP 202 with ID and `status:pending` |
+
+Hashes, public keys and signatures are hexadecimal without `0x`. Chain IDs,
+heights, nonces, amounts, fees and work are decimal **strings**, preserving u64/u128
+precision in JavaScript. Bounded counts (peers, pending, difficulty) are numbers.
+POST requires `application/json` and exactly `chain_id`, `sender`, `recipient`,
+`amount`, `fee`, `nonce`, `signature`; numeric fields are canonical unsigned decimal
+strings (no sign or leading zeros). This differs from CLI/P2P wire JSON arrays.
+Signing bytes and transaction IDs remain unchanged; the server never holds keys.
+
+```powershell
+# Start the generated nodes without the startup transfer argument, then:
+Invoke-RestMethod http://127.0.0.1:42001/v1/status
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:42001/v1/transactions `
+  -ContentType application/json -InFile testnet/transfer-http.json
+Invoke-RestMethod 'http://127.0.0.1:42001/v1/blocks?limit=5'
+```
+
+Block/account/transaction/list responses include `tip` and `tip_height` from the
+same actor read. Pages return `next_before` (exclusive cursor) or null. Pages are
+not pinned snapshots across requests: clients must refresh after a reorg. Height
+0 represents genesis metadata, not an ordinary block, and returns 404. An unknown
+transaction, or a side-branch transaction absent from the current pool, returns
+404. After a reorg a disconnected transfer can become pending, confirmed in a new
+block, or absent if invalid for the new state. A confirmation count is not finality.
+
+Body limit is 4096 bytes, timeout 5 seconds, at most 32 active request handlers
+and 120 requests per one-second window shared by clients. Resource pressure returns
+429, unavailable node/queue 503, timeout 504, malformed input 400/422, rejected
+transfer 422 and oversized body 413. Framework extraction errors may be plain text;
+application errors use `{"error":"message"}`. A timed-out POST can still commit to
+the mempool: query its locally computed ID before retrying. Reads use `no-store`.
+CORS allows only configured exact origins, GET/POST and Content-Type. Requests with
+other Origin headers are rejected; non-browser clients need no Origin header.
+
+This is a localhost development API, without authentication, TLS or a total TCP
+connection cap. Request limits do not protect against idle socket floods or an
+untrusted local process. No mining/shutdown/private-key endpoint is exposed. No
+fabricated hashrate or global miner count is reported. Public serving needs a
+separate deployment and access-control design.
+
+Rust embedding explicitly starts `api::start(handle, api_config, &genesis)` and
+owns its returned `Server`; `rubik_node::start` starts only the actor/P2P. Call
+`Server::shutdown` for a bounded graceful drain. The CLI manages both lifetimes.
 
 ## Configurable local process and actor
 
@@ -45,7 +99,7 @@ routes or frontend views is implemented yet.
 `rubik_node::start(config)` runs inside a Tokio runtime and returns a Handle and
 join task. Handle provides bounded `submit`, `import`, `status`, `shutdown` calls.
 Status has actual tip, height, chainwork and pending counts. These are Rust-local
-interfaces, not HTTP routes. `rubik_core::mempool::Mempool` validates/reserves
+interfaces used by the HTTP adapter. `rubik_core::mempool::Mempool` validates/reserves
 pending transfers, selects executable fee-prioritized transfers, and reconciles
 against the canonical state after reorg.
 
@@ -56,5 +110,4 @@ fixture transfer. Optional `network` enables libp2p; `run_for_ms` bounds process
 lifetime. `Handle::account(address)` reads the canonical account and
 `set_mining(bool)` pauses/resumes mining without closing network connections.
 Status adds state_root, verified peer count, listen_addresses, ephemeral peer_id
-and rejected_messages. [P2P protocol and limits](network.md). HTTP routes remain
-planned; none of these handles is an unauthenticated HTTP service.
+and rejected_messages. [P2P protocol and limits](network.md).

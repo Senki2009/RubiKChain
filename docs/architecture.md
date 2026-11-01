@@ -56,7 +56,8 @@ Expose only real chain data in the explorer. Reproduce with Docker Compose.
 | Mempool/node | Nonce reservations, fee ordering, reorg recovery, lifecycle | Implemented; see node.md |
 | Wallet | Secure key generation and encrypted key files | Planned |
 | P2P | libp2p bounded pull exchange, reconnect, fork sync, three-process test | Implemented for localhost; see network.md |
-| API/explorer | Axum REST and Next.js real-data views with error/offline states | Planned |
+| HTTP API | Loopback Axum REST, signed transfers and reorg-aware queries | Implemented |
+| Explorer | Next.js real-data views with error/offline states | In separate development |
 | Deployment | Docker Compose, CI integration flows, fuzz campaigns and benchmarks | Planned; core CI exists |
 
 ## Network implementation

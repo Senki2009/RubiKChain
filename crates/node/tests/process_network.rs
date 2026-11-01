@@ -43,6 +43,7 @@ fn three_processes_exchange_mine_and_sync_a_late_observer() {
             std::thread::sleep(Duration::from_secs(4));
         }
         let config = Config {
+            api: None,
             database: format!("node{i}.redb"),
             genesis: genesis.clone(),
             miner: [3; 32],

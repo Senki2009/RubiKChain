@@ -94,7 +94,7 @@ network throughput. No performance numbers are claimed by this repository.
 ## Outstanding validation
 
 Public/adversarial network testing, sustained partition/churn and load campaigns,
-API/browser flows, Docker deployment, sustained fuzz campaigns, crash/power-loss
+Browser/explorer flows, HTTP load testing, Docker deployment, sustained fuzz campaigns, crash/power-loss
 fault injection and benchmarks remain outstanding.
 
 
@@ -125,3 +125,16 @@ live paused-miner test. Tests clean up child processes on failure.
 fixture transfer. No background network was left running. mDNS/LAN multicast
 and OS-level Ctrl+C delivery were not automated. These tests do not establish
 Byzantine security, production throughput or behavior under unlimited peer churn.
+
+## HTTP verification — 2026-11-01
+
+`./scripts/check.ps1` passed: formatting, Clippy with warnings denied and all
+52 tests. Five new HTTP tests cover real TCP submission → mempool → mining →
+confirmed lookup → balance, restart/rebuilt indexes, a competing branch and
+reconfirmation, pagination, malformed/oversized/replayed transfers, origin/CORS
+checks, occupied API port and finite CLI shutdown with database reuse.
+
+The existing three-process P2P integration also passed. The previous P2P commit
+5351113 passed GitHub CI on Linux and Windows. HTTP tests currently establish
+local correctness; idle-connection floods, sustained HTTP load and the actual
+explorer/browser integration remain untested. No node is left running by tests.
