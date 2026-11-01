@@ -75,7 +75,7 @@ or overwriting it. Demo chain ID is now 2026103102.
 `fuzz/`: parser fuzz targets, not yet run in a sustained campaign.
 
 Planned: secure wallet lifecycle, networking hardening,
-Next.js explorer using real chain data, and Docker Compose testnet. PoS and
+Docker Compose testnet and further explorer improvements. PoS and
 hybrid voting are not part of the current roadmap.
 
 [Protocol](docs/protocol.md) · [Architecture and roadmap](docs/architecture.md) ·
@@ -101,3 +101,9 @@ using TCP/Noise streams. Default testnet binds localhost only. On restarting
 node 1, omit the already-submitted transfer file.
 
 [HTTP API and signed-transfer example](docs/api.md). Generated testnet API ports: 42001–42003.
+
+## Local explorer
+
+The Next.js site in `explorer/` now reads real node status, blocks, transactions
+and accounts at `/explorer`. [Run it locally](explorer/README.md). Reads are
+on-demand, with explicit offline states and exact decimal-string chain values.

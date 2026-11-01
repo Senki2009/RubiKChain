@@ -9,3 +9,7 @@
 /fuzz/target/
 /fuzz/artifacts/
 /fuzz/corpus/
+
+/explorer/*.tsbuildinfo
+/explorer/.env*
+!/explorer/.env.example

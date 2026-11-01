@@ -57,7 +57,7 @@ Expose only real chain data in the explorer. Reproduce with Docker Compose.
 | Wallet | Secure key generation and encrypted key files | Planned |
 | P2P | libp2p bounded pull exchange, reconnect, fork sync, three-process test | Implemented for localhost; see network.md |
 | HTTP API | Loopback Axum REST, signed transfers and reorg-aware queries | Implemented |
-| Explorer | Next.js real-data views with error/offline states | In separate development |
+| Explorer | Next.js node status, block history, account/transaction lookup and offline states | Local implementation |
 | Deployment | Docker Compose, CI integration flows, fuzz campaigns and benchmarks | Planned; core CI exists |
 
 ## Network implementation

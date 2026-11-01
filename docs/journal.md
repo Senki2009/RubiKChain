@@ -65,3 +65,12 @@ HTTP uses hex identifiers and decimal strings, bounded bodies/handlers/rate,
 explicit browser origins and loopback bindings. CLI owns server shutdown; testnet
 generation adds three API ports and a separate HTTP-format signed fixture.
 Protocol and persisted RubiKChain v1 histories are unchanged.
+
+## 2026-11-01 — connected local explorer
+
+Added the existing website and a server-rendered /explorer route reading the
+real HTTP API. Implemented bounded validated reads, exact integer strings,
+block pagination, block/transaction/account search and explicit offline states.
+Four adapter tests, TypeScript and production build passed. Browser verification
+followed block 1 to its signed transfer and recipient balance 100, checked mobile
+layout and node shutdown. Added separate website CI. Rust protocol is unchanged.
