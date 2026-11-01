@@ -1,9 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatUnits, parseSearch, shorten } from '../src/lib/format.ts';
-import { demoRead } from '../src/lib/demo.ts';
+import { demoRead, demoAddress } from '../src/lib/demo.ts';
+import { parseHistory, isHistoryCursor } from '../src/lib/node-api.ts';
 import { parseStatus, parsePage, parseBlock, parseAccount, parseTransaction, request } from '../src/lib/node-api.ts';
 const hash = 'a'.repeat(64);
+
+test('address history validates snapshots, pagination, membership and reorg errors', async () => {
+  const path = `/v1/accounts/${demoAddress}/transactions`;
+  const raw = demoRead(path), first = parseHistory(raw);
+  const second = parseHistory(demoRead(`${path}?cursor=${first.next_cursor}`));
+  assert.equal(first.items.length, 10);
+  assert.equal(second.items.length, 8);
+  assert.equal(second.next_cursor, null);
+  assert.equal(new Set([...first.items, ...second.items].map(x => x.transaction.id)).size, 18);
+  assert.throws(() => parseHistory({...raw, address: hash}));
+  assert.throws(() => parseHistory({...raw, items: [...raw.items].reverse()}));
+  assert.throws(() => parseHistory({...raw, snapshot_height:'1'}));
+  assert.throws(() => parseHistory({...raw, next_cursor:`${hash}:23:0`}));
+  assert.equal(isHistoryCursor(`${hash}:23:1024`), false);
+  const result = await request(path, parseHistory, {fetcher:async()=>new Response('{}',{status:409})});
+  assert.equal(result.kind, 'reorg');
+});
 test('exact integer formatting, including zero and the u64 maximum', () => {
   assert.equal(formatUnits('18446744073709551615'), '18,446,744,073,709,551,615');
   assert.equal(formatUnits('0'), '0');

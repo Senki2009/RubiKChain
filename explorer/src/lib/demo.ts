@@ -74,6 +74,14 @@ export function demoRead(path: string): unknown | null {
         }
       : null;
   }
+  if (url.pathname.startsWith("/v1/accounts/") && url.pathname.endsWith("/transactions")) {
+    const address = url.pathname.split("/")[3];
+    const cursor = url.searchParams.get("cursor");
+    const before = cursor ? BigInt(cursor.split(":")[1]) : BigInt(25);
+    const rows = blocks.filter(b => BigInt(b.height) < before).flatMap(b => transfers(Number(b.height)).filter(t => t.sender === address || t.recipient === address).map(t => ({ transaction: t, status: "confirmed", block: b.id, height: b.height, index: "0", confirmations: String(25 - Number(b.height)) })));
+    const items = rows.slice(0, 10), last = items.at(-1);
+    return { ...snapshot, address, snapshot: tip, snapshot_height: "24", items, next_cursor: rows.length > 10 && last ? `${tip}:${last.height}:0` : null };
+  }
   if (url.pathname.startsWith("/v1/accounts/"))
     return {
       ...snapshot,

@@ -8,6 +8,8 @@ import {
   parseTransaction,
   isHash,
   isHeight,
+  isHistoryCursor,
+  parseHistory,
 } from "@/lib/node-api";
 import { demoRead } from "@/lib/demo";
 
@@ -19,7 +21,10 @@ export async function GET(req: NextRequest) {
   const before = params.get("before");
   let path: string;
   let parse: (value: unknown) => unknown;
-  if (resource === "status") {
+  if (resource === "history" && isHash(id) && (!before || isHistoryCursor(before))) {
+    path = `/v1/accounts/${id.toLowerCase()}/transactions?limit=10${before ? `&cursor=${encodeURIComponent(before)}` : ""}`;
+    parse = parseHistory;
+  } else if (resource === "status") {
     path = "/v1/status";
     parse = parseStatus;
   } else if (

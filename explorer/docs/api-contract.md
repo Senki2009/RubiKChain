@@ -2,7 +2,8 @@
 
 Authority: [`crates/node/src/api.rs`](../../crates/node/src/api.rs) and
 [core HTTP documentation](../../docs/api.md), inspected during implementation.
-The core is owned separately and was not modified by this work.
+The address-history integration adds a canonical address index to the Rust core
+without changing consensus rules or signed encodings.
 
 ## Implemented reads
 
@@ -13,6 +14,7 @@ The core is owned separately and was not modified by this work.
 | `GET /v1/blocks/{heightOrHash}` | summary plus canonical boolean and full transfers; parent, miner, target, nonce, transaction root and state root |
 | `GET /v1/transactions/{hash}` | signed transfer with `pending`, or `confirmed` plus canonical block, height and confirmations; unknown is HTTP 404 |
 | `GET /v1/accounts/{address}` | exists, confirmed balance, next nonce, snapshot tip and height; an unused address is a valid zero-state result |
+| `GET /v1/accounts/{address}/transactions?limit=10&cursor=C` | canonical signed transfers, height/index ordering, snapshot cutoff, current confirmations, next cursor; HTTP 409 after anchor reorg |
 
 All identifiers are 64 hexadecimal characters. Heights and u64 amounts/fees/nonces
 are canonical decimal strings. Chainwork is u128. Signatures contain 64 bytes
@@ -22,10 +24,14 @@ Block summaries contain `id`, `height`, `chain_id`, `parent`, `miner`, `nonce`,
 `target`, `transaction_count`, `transaction_root`, `state_root`. Transfers contain
 `id`, `chain_id`, `sender`, `recipient`, `amount`, `fee`, `nonce`, `signature`.
 
-The browser requests `/api/explorer?resource=status|blocks|block|tx|address` with
+The browser requests `/api/explorer?resource=status|blocks|block|tx|address|history` with
 validated `id`/`before` parameters. Responses use `{ok:true,data,mode}` or
 `{ok:false,kind,message,mode}`. Expected node failures remain result envelopes
-(`offline`, `invalid`, `missing`, `busy`); invalid browser requests return HTTP 400.
+(`offline`, `invalid`, `missing`, `busy`, `reorg`); invalid browser requests return HTTP 400.
+History uses `before` to carry the node's cursor. The UI offers Latest history to
+discard an invalidated snapshot and restart. Each page contains at most 10 items;
+incoming/outgoing self-transfers appear once. Pending entries, genesis allocations
+and miner fee credits are excluded. Balances remain separate observations.
 The destination is a trusted server environment variable, never browser input.
 Read envelopes and node fetches are `no-store`. The adapter applies Zod runtime
 parsing, protocol ranges, ordering, cursor and confirmation consistency checks,
@@ -39,7 +45,7 @@ fixture substitution. Demo samples do not claim valid cryptographic signatures.
 
 No timestamp exists in the consumed protocol headers. Do not estimate UTC dates,
 block intervals or TPS from height. No size/version metadata, transaction feed,
-address index, validator registry, staking or stream exists. The node's signed
+validator registry, staking or stream exists. The node's signed
 transaction submission route is intentionally not proxied by this read-only app.
 404 does not imply rejection or that a transaction never existed: mempool entries
 are volatile and reorganizations can alter canonical membership.
@@ -57,7 +63,6 @@ type IndexedTransfer = {
   status: "confirmed"; block: string; height: string; confirmations: string;
 };
 // GET /v2/transactions?cursor=<opaque>&limit=10&at=<tip>
-// GET /v2/accounts/{address}/transactions?cursor=<opaque>&limit=10&at=<tip>
 type TransferPage = Snapshot & {
   items: IndexedTransfer[]; next_cursor: string | null;
 };

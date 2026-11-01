@@ -120,6 +120,10 @@ try {
   ])).digest('hex');
   const tx = await until(async () => { const value = await read('tx', id); return value.status === 'confirmed' && value; }, 'explorer transaction');
   assert.equal(tx.transaction.amount, '100');
+  const history = await read('history', fixture.recipient);
+  assert.equal(history.address, fixture.recipient);
+  assert.ok(history.items.some(item => item.transaction.id === id));
+  assert.equal(history.next_cursor, null);
   assert.ok((await read('block', tx.block)).transactions.some(item => item.id === id));
   console.log(`LIVE CHECK PASSED: node, blocks, transaction ${id}, address.\nRubikScan: http://localhost:3000/explorer\nCtrl+C stops this stack; databases are preserved.`);
   if (checking) stop();

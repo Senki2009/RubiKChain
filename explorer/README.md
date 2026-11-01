@@ -62,8 +62,8 @@ connect to the node.
   transaction list, full-value copying and adjacent canonical heights.
 - `/explorer/tx/[hash]`: pending/confirmed semantics, exact amount and fee, nonce,
   Ed25519 signature bytes and observed confirmations.
-- `/explorer/address/[address]`: confirmed balance and nonce; explicit history
-  unavailability instead of a misleading partial chain scan.
+- `/explorer/address/[address]`: confirmed balance and nonce; indexed confirmed
+  transfer history with pagination and explicit reorganization recovery.
 - `/explorer/search?q=…`: resolve hashes against block, transaction and account
   namespaces. Heights route directly; `block:`, `tx:` and `address:` select a type.
 - `/explorer/validators` and `/explorer/validators/[identity]`: explain why the
@@ -99,7 +99,7 @@ Automated axe checks supplement manual keyboard/visual inspection, not certify i
 
 There are no API timestamps, token decimal metadata, block byte sizes, protocol
 version field, global confirmed-transfer count, time-based statistics, validator
-set, streaming events, or paginated account history. These are documented in the
+set, or streaming events. These are documented in the
 [API contract](docs/api-contract.md), including proposed future contracts. The
 chart is indexed by block height, never labeled as transactions over time.
 
@@ -110,7 +110,7 @@ unknown, not a rejected transaction. Recent transfers cover up to four nonempty
 blocks on the displayed page, not the whole chain or mempool. The address balance
 does not include pending transfers. There is no wallet, private-key flow or write API.
 
-Future work: versioned paginated transaction/address indexes, pinned snapshot
+Future work: a global paginated transaction index, pinned snapshot
 reads, explicit protocol metadata, backend-derived time statistics if timestamps
 are introduced, event streaming with sequence/reorg semantics, and independent
 cryptographic verification. Core changes require coordination with its owner.

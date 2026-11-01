@@ -40,6 +40,98 @@ fn api_config() -> ApiConfig {
 fn transfer() -> Transaction {
     Transaction::sign(&SigningKey::from_bytes(&[1; 32]), 42, [2; 32], 10, 1, 0)
 }
+
+#[tokio::test]
+async fn history_pages_same_block_self_transfer_and_extension() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(dir.path());
+    let (handle, task) = rubik_node::start(cfg.clone()).unwrap();
+    let server = api::start(handle.clone(), api_config(), &cfg.genesis)
+        .await
+        .unwrap();
+    let base = format!("http://{}", server.address);
+    let client = reqwest::Client::new();
+    let key = SigningKey::from_bytes(&[1; 32]);
+    let address = key.verifying_key().to_bytes();
+    let path = format!("/v1/accounts/{}/transactions?limit=1", hex::encode(address));
+    assert_eq!(get(&client, &base, &path).await["items"], json!([]));
+    let mut ledger = cfg.genesis.ledger().unwrap();
+    let txs: Vec<_> = (0..3)
+        .map(|nonce| {
+            Transaction::sign(
+                &key,
+                42,
+                if nonce == 1 { address } else { [2; 32] },
+                10,
+                1,
+                nonce,
+            )
+        })
+        .collect();
+    let mut block = Block::candidate(&ledger, [3; 32], txs.clone()).unwrap();
+    block.mine(100_000).unwrap();
+    ledger.apply(&block).unwrap();
+    handle
+        .import(serde_json::to_vec(&block).unwrap())
+        .await
+        .unwrap();
+    let first = get(&client, &base, &path).await;
+    assert_eq!(
+        first["items"][0]["transaction"]["id"],
+        hex::encode(txs[2].id())
+    );
+    let new_tx = Transaction::sign(&key, 42, [2; 32], 10, 1, 3);
+    let mut extension = Block::candidate(&ledger, [3; 32], vec![new_tx.clone()]).unwrap();
+    extension.mine(100_000).unwrap();
+    handle
+        .import(serde_json::to_vec(&extension).unwrap())
+        .await
+        .unwrap();
+    let second = get(
+        &client,
+        &base,
+        &format!("{path}&cursor={}", first["next_cursor"].as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(second["snapshot"], first["snapshot"]);
+    assert_eq!(
+        second["items"][0]["transaction"]["id"],
+        hex::encode(txs[1].id())
+    );
+    let third = get(
+        &client,
+        &base,
+        &format!("{path}&cursor={}", second["next_cursor"].as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(
+        third["items"][0]["transaction"]["id"],
+        hex::encode(txs[0].id())
+    );
+    assert_eq!(third["next_cursor"], Value::Null);
+    assert_eq!(
+        get(&client, &base, &path).await["items"][0]["transaction"]["id"],
+        hex::encode(new_tx.id())
+    );
+    for suffix in [
+        "&limit=0",
+        "&cursor=bad",
+        "&cursor=0000000000000000000000000000000000000000000000000000000000000000:1:1024",
+    ] {
+        assert_eq!(
+            client
+                .get(format!("{base}{path}{suffix}"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
+    }
+    server.shutdown().await.unwrap();
+    handle.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+}
 async fn get(client: &reqwest::Client, base: &str, path: &str) -> Value {
     client
         .get(format!("{base}{path}"))
@@ -94,6 +186,13 @@ async fn http_transfer_mining_queries_and_restart() {
     )
     .await;
     assert_eq!(account["balance"], "10");
+    let history_path = format!("/v1/accounts/{}/transactions", hex::encode([2; 32]));
+    let history = get(&client, &base, &history_path).await;
+    assert_eq!(
+        history["items"][0]["transaction"]["id"],
+        hex::encode(tx.id())
+    );
+    assert_eq!(history["next_cursor"], Value::Null);
     let block = get(&client, &base, "/v1/blocks/1").await;
     assert_eq!(block["transactions"][0]["id"], hex::encode(tx.id()));
     assert_eq!(block["canonical"], true);
@@ -131,6 +230,15 @@ async fn http_transfer_mining_queries_and_restart() {
     let server = api::start(handle.clone(), api_config(), &cfg.genesis)
         .await
         .unwrap();
+    assert_eq!(
+        get(
+            &client,
+            &format!("http://{}", server.address),
+            &history_path
+        )
+        .await["items"][0]["transaction"]["id"],
+        hex::encode(tx.id())
+    );
     assert_eq!(
         get(&client, &format!("http://{}", server.address), &tx_path).await["status"],
         "confirmed"
@@ -171,6 +279,20 @@ async fn http_reorg_removes_stale_confirmation_and_rebuilds_index() {
             .unwrap();
     }
     assert_eq!(get(&client, &base, &tx_path).await["status"], "pending");
+    let history_path = format!("/v1/accounts/{}/transactions", hex::encode([2; 32]));
+    assert_eq!(get(&client, &base, &history_path).await["items"], json!([]));
+    assert_eq!(
+        client
+            .get(format!(
+                "{base}{history_path}?cursor={}:1:0",
+                hex::encode(original.id())
+            ))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
     assert_eq!(
         get(
             &client,

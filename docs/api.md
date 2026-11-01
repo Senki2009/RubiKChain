@@ -44,6 +44,7 @@ fixture. Existing RubiKChain v1 databases remain compatible.
 | GET `/v1/blocks?limit=10&before=100` | Canonical block summaries descending, excluding `before`; limit 1–20 |
 | GET `/v1/blocks/{height-or-hash}` | Full block, transactions and `canonical` flag; hash may identify a side branch |
 | GET `/v1/accounts/{address}` | Confirmed balance and next nonce; absent account returns `exists:false`, balance/nonce `"0"` |
+| GET `/v1/accounts/{address}/transactions?limit=10&cursor=...` | Indexed canonical transfers, newest height and transaction position first; limit 1–20 |
 | GET `/v1/transactions/{hash}` | Pending or canonically confirmed transaction; confirmed includes block, height and confirmations |
 | POST `/v1/transactions` | Validate signed transfer and admit to mempool; HTTP 202 with ID and `status:pending` |
 
@@ -70,6 +71,29 @@ not pinned snapshots across requests: clients must refresh after a reorg. Height
 transaction, or a side-branch transaction absent from the current pool, returns
 404. After a reorg a disconnected transfer can become pending, confirmed in a new
 block, or absent if invalid for the new state. A confirmation count is not finality.
+
+### Address transfer history
+
+`GET /v1/accounts/{address}/transactions` returns `address`, `snapshot`,
+`snapshot_height`, `tip`, `tip_height`, `items` and nullable `next_cursor`.
+Each item contains `transaction` (the full signed transfer), `status:confirmed`,
+`block`, `height`, `index` (zero-based position, decimal string), and `confirmations`.
+Ordering is descending `(height, index)`. Self-transfers occur once. Pending
+transfers, genesis allocations and miner fee credits are not history entries.
+An unknown address returns an empty page, not 404.
+
+The first page anchors its history cutoff to the current canonical tip. Pass
+`next_cursor` unchanged as the next request's `cursor`. Its v1 encoding is
+`<snapshot-hash>:<exclusive-height>:<exclusive-index>`. Extensions do not shift
+the cutoff; confirmations and `tip` still describe the current actor read.
+If the anchor is no longer canonical, the node returns HTTP 409. Discard all
+pages and restart without a cursor. This is a bounded canonical history view,
+not a permanently available historical snapshot. Balance is read separately.
+
+The in-memory address index updates with canonical branch changes and is rebuilt
+from validated stored blocks at startup. No database migration or consensus
+encoding change is required. Reads seek into an address's ordered index and
+fetch at most `limit + 1` entries, without scanning the chain.
 
 Body limit is 4096 bytes, timeout 5 seconds, at most 32 active request handlers
 and 120 requests per one-second window shared by clients. Resource pressure returns

@@ -48,7 +48,7 @@ test("dashboard, search, pagination, details, clipboard and accessibility", asyn
     page.getByText("18,446,744,073,709,551,615", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Address history unavailable" }),
+    page.getByRole("heading", { name: "Confirmed transfer history" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Consensus", exact: true }).click();
   await expect(

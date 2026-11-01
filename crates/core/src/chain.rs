@@ -8,6 +8,7 @@ pub struct Chain {
     best: Hash,
     canonical: BTreeMap<u64, Hash>,
     transactions: BTreeMap<Hash, Vec<Hash>>,
+    addresses: BTreeMap<Hash, BTreeMap<(u64, usize), Hash>>,
 }
 
 impl Chain {
@@ -20,6 +21,7 @@ impl Chain {
             best,
             canonical: BTreeMap::new(),
             transactions: BTreeMap::new(),
+            addresses: BTreeMap::new(),
         })
     }
     pub fn ledger(&self) -> &Ledger {
@@ -70,13 +72,29 @@ impl Chain {
         if changed {
             let mut id = self.best;
             let height = self.ledger().height;
+            let removed: Vec<_> = self
+                .canonical
+                .range((
+                    std::ops::Bound::Excluded(height),
+                    std::ops::Bound::Unbounded,
+                ))
+                .map(|(_, id)| *id)
+                .collect();
+            for old in removed {
+                self.index_address_block(old, false);
+            }
             self.canonical.retain(|h, _| *h <= height);
             while let Some(block) = self.blocks.get(&id) {
                 if self.canonical.get(&block.header.height) == Some(&id) {
                     break;
                 }
-                self.canonical.insert(block.header.height, id);
-                id = block.header.parent;
+                let height = block.header.height;
+                let parent = block.header.parent;
+                if let Some(old) = self.canonical.insert(height, id) {
+                    self.index_address_block(old, false);
+                }
+                self.index_address_block(id, true);
+                id = parent;
             }
         }
         Ok(changed)
@@ -86,6 +104,38 @@ impl Chain {
         self.canonical
             .get(&height)
             .and_then(|id| self.blocks.get(id))
+    }
+
+    fn index_address_block(&mut self, id: Hash, insert: bool) {
+        let block = &self.blocks[&id];
+        for (index, tx) in block.transactions.iter().enumerate() {
+            for address in [tx.sender, tx.recipient] {
+                let entries = self.addresses.entry(address).or_default();
+                if insert {
+                    entries.insert((block.header.height, index), id);
+                } else {
+                    entries.remove(&(block.header.height, index));
+                }
+                if entries.is_empty() {
+                    self.addresses.remove(&address);
+                }
+            }
+        }
+    }
+
+    /// Canonical transfers only, descending height and position; no chain scan.
+    pub fn address_transfers(
+        &self,
+        address: &Hash,
+        before: (u64, usize),
+        limit: usize,
+    ) -> Vec<(&Block, usize)> {
+        self.addresses
+            .get(address)
+            .into_iter()
+            .flat_map(|entries| entries.range(..before).rev().take(limit))
+            .map(|((_, index), id)| (&self.blocks[id], *index))
+            .collect()
     }
 
     /// Return a transaction's canonical inclusion, if any. Reorg-aware, no history scan.

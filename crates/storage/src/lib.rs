@@ -59,6 +59,15 @@ impl ChainStore {
         self.chain.transaction_block(id)
     }
 
+    pub fn address_transfers(
+        &self,
+        address: &Hash,
+        before: (u64, usize),
+        limit: usize,
+    ) -> Vec<(&Block, usize)> {
+        self.chain.address_transfers(address, before, limit)
+    }
+
     pub fn ledger(&self) -> &Ledger {
         self.chain.ledger()
     }

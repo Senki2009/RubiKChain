@@ -11,6 +11,7 @@ import type {
   Status,
   Transaction,
   Result,
+  AddressHistory,
 } from "@/lib/node-api";
 import { formatUnits, parseSearch } from "@/lib/format";
 import { Fields, HashValue, Notice, Loading } from "./ui";
@@ -76,7 +77,7 @@ function ReadState({
               : "Data unavailable"
         }
       >
-        {result.message} Use Refresh to retry.
+        {result.message} {result.kind === "reorg" ? "Use Latest history to restart." : "Use Refresh to retry."}
       </Notice>
     );
   return null;
@@ -414,7 +415,7 @@ export function ExplorerView({ kind, id = "" }: { kind: Kind; id?: string }) {
       ) : (
         <>
           <ReadState result={detail.data} error={detail.error} />
-          {record && <RecordDetail key={id} record={record} />}
+          {record && <RecordDetail key={id} record={record} interval={interval} />}
         </>
       )}
       <p className="scan-footnote">
@@ -425,7 +426,30 @@ export function ExplorerView({ kind, id = "" }: { kind: Kind; id?: string }) {
     </>
   );
 }
-function RecordDetail({ record }: { record: Block | Account | Transaction }) {
+function AddressTransfers({ address, interval }: { address: string; interval: number | false }) {
+  const client = useQueryClient();
+  const [cursor, setCursor] = useState("");
+  const [previous, setPrevious] = useState<string[]>([]);
+  const query = useRead<AddressHistory>("history", address, interval, cursor);
+  const history = query.data?.ok ? query.data.data : undefined;
+  const reset = () => { setCursor(""); setPrevious([]); void client.invalidateQueries({ queryKey: ["node", "history", address] }); };
+  return <div className="scan-section">
+    <h3>Confirmed transfer history</h3>
+    <p>Newest first. Includes incoming, outgoing and self-transfers once. Pending transfers, genesis allocations and mining fees are excluded.</p>
+    <ReadState result={query.data} error={query.error} />
+    {history && <>
+      <p>History through height {formatUnits(history.snapshot_height)}. Balance above is a separate current observation.</p>
+      {history.items.length ? <TransferTable transfers={history.items.map(item => item.transaction)} /> : <p>No confirmed transfers in this history page.</p>}
+      <Observation record={history} />
+    </>}
+    <div className="scan-pagination">
+      <button type="button" onClick={reset}>Latest history</button>
+      <button type="button" disabled={!previous.length || query.isFetching} onClick={() => { setCursor(previous.at(-1)!); setPrevious(previous.slice(0, -1)); }}>Newer transfers</button>
+      <button type="button" disabled={!history?.next_cursor || query.isFetching} onClick={() => { if (history?.next_cursor) { setPrevious([...previous, cursor]); setCursor(history.next_cursor); } }}>Earlier transfers</button>
+    </div>
+  </div>;
+}
+function RecordDetail({ record, interval }: { record: Block | Account | Transaction; interval: number | false }) {
   const [txPage, setTxPage] = useState(0);
   if ("transactions" in record)
     return (
@@ -530,12 +554,7 @@ function RecordDetail({ record }: { record: Block | Account | Transaction }) {
             ],
           ]}
         />
-        <Notice title="Address history unavailable">
-          The node exposes current balance and nonce, but no paginated address
-          transaction index or sent/received totals. Nonce is not displayed as a
-          transaction count. Searching the entire chain in your browser would be
-          unbounded, so no partial history is presented as complete.
-        </Notice>
+        <AddressTransfers key={record.address} address={record.address} interval={interval} />
         <Observation record={record} />
       </section>
     );

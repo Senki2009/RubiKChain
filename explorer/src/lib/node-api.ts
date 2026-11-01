@@ -4,7 +4,7 @@ export type Result<T> =
   | { ok: true; data: T }
   | {
       ok: false;
-      kind: "offline" | "invalid" | "missing" | "busy";
+      kind: "offline" | "invalid" | "missing" | "busy" | "reorg";
       message: string;
     };
 type RecordValue = Record<string, unknown>;
@@ -222,6 +222,36 @@ export function parseTransaction(value: unknown): Transaction {
     confirmations,
   };
 }
+export type AddressHistory = Snapshot & {
+  address: string; snapshot: string; snapshot_height: string;
+  items: (Transaction & { index: string })[]; next_cursor: string | null;
+};
+export function isHistoryCursor(value: string): boolean {
+  const parts = value.split(":");
+  return parts.length === 3 && isHash(parts[0]) && isHeight(parts[1]) && parts[1] !== "0" && /^(0|[1-9][0-9]{0,3})$/.test(parts[2]) && Number(parts[2]) < 1024;
+}
+export function parseHistory(value: unknown): AddressHistory {
+  const v = object(value), snap = snapshot(v), address = hash(v.address);
+  const anchor = hash(v.snapshot), height = integer(v.snapshot_height);
+  if (BigInt(height) > BigInt(snap.tip_height)) throw new Error("Future snapshot");
+  const items = array(v.items, 20, item => {
+    const raw = object(item);
+    const tx = parseTransaction({ ...raw, ...snap });
+    const index = integer(raw.index);
+    if (tx.status !== "confirmed" || tx.height === "0" || BigInt(tx.height!) > BigInt(height) || BigInt(index) >= BigInt(1024) || (tx.transaction.sender !== address && tx.transaction.recipient !== address)) throw new Error("Invalid history item");
+    return { ...tx, index };
+  });
+  const seen = new Set<string>();
+  items.forEach((item, i) => {
+    if (seen.has(item.transaction.id)) throw new Error("Duplicate transfer");
+    seen.add(item.transaction.id);
+    if (i && (BigInt(items[i-1].height!) < BigInt(item.height!) || (items[i-1].height === item.height && BigInt(items[i-1].index) <= BigInt(item.index)))) throw new Error("Invalid history order");
+  });
+  const next_cursor = v.next_cursor === null ? null : string(v.next_cursor);
+  const last = items.at(-1);
+  if (next_cursor !== null && (!last || !isHistoryCursor(next_cursor) || next_cursor !== `${anchor}:${last.height}:${last.index}`)) throw new Error("Invalid history cursor");
+  return { ...snap, address, snapshot: anchor, snapshot_height: height, items, next_cursor };
+}
 export async function request<T>(
   path: string,
   parse: (value: unknown) => T,
@@ -265,6 +295,8 @@ export async function request<T>(
       redirect: "error",
       headers: { Accept: "application/json" },
     });
+    if (response.status === 409)
+      return { ok: false, kind: "reorg", message: "The history snapshot was reorganized. Start again from the latest history." };
     if (response.status === 404)
       return {
         ok: false,
