@@ -46,6 +46,7 @@ fixture. Existing RubiKChain v1 databases remain compatible.
 | GET `/v1/accounts/{address}` | Confirmed balance and next nonce; absent account returns `exists:false`, balance/nonce `"0"` |
 | GET `/v1/accounts/{address}/transactions?limit=10&cursor=...` | Indexed canonical transfers, newest height and transaction position first; limit 1–20 |
 | GET `/v1/transactions/{hash}` | Pending or canonically confirmed transaction; confirmed includes block, height and confirmations |
+| GET `/v1/transactions?limit=10&cursor=...` | All canonical transfers with indexed, snapshot-bound pagination; pending transfers are excluded |
 | POST `/v1/transactions` | Validate signed transfer and admit to mempool; HTTP 202 with ID and `status:pending` |
 
 Hashes, public keys and signatures are hexadecimal without `0x`. Chain IDs,
@@ -73,6 +74,11 @@ transaction, or a side-branch transaction absent from the current pool, returns
 block, or absent if invalid for the new state. A confirmation count is not finality.
 
 ### Address transfer history
+
+The global `GET /v1/transactions` feed uses the same page shape and cursor rules
+below, with `address:null`. It includes transfers from all accounts, once per
+canonical inclusion. Empty blocks do not produce entries. Its ordered index is
+updated on reorganizations and rebuilt at startup, just like the address index.
 
 `GET /v1/accounts/{address}/transactions` returns `address`, `snapshot`,
 `snapshot_height`, `tip`, `tip_height`, `items` and nullable `next_cursor`.

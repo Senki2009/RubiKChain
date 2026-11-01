@@ -13,6 +13,7 @@ without changing consensus rules or signed encodings.
 | `GET /v1/blocks?limit=10&before=H` | descending canonical summaries, exclusive height cursor, tip, tip height; at most 20 summaries supported by node |
 | `GET /v1/blocks/{heightOrHash}` | summary plus canonical boolean and full transfers; parent, miner, target, nonce, transaction root and state root |
 | `GET /v1/transactions/{hash}` | signed transfer with `pending`, or `confirmed` plus canonical block, height and confirmations; unknown is HTTP 404 |
+| `GET /v1/transactions?limit=10&cursor=C` | global canonical feed, `address:null`, same snapshot/cursor semantics as address history |
 | `GET /v1/accounts/{address}` | exists, confirmed balance, next nonce, snapshot tip and height; an unused address is a valid zero-state result |
 | `GET /v1/accounts/{address}/transactions?limit=10&cursor=C` | canonical signed transfers, height/index ordering, snapshot cutoff, current confirmations, next cursor; HTTP 409 after anchor reorg |
 
@@ -24,7 +25,7 @@ Block summaries contain `id`, `height`, `chain_id`, `parent`, `miner`, `nonce`,
 `target`, `transaction_count`, `transaction_root`, `state_root`. Transfers contain
 `id`, `chain_id`, `sender`, `recipient`, `amount`, `fee`, `nonce`, `signature`.
 
-The browser requests `/api/explorer?resource=status|blocks|block|tx|address|history` with
+The browser requests `/api/explorer?resource=status|blocks|block|tx|address|history|transactions` with
 validated `id`/`before` parameters. Responses use `{ok:true,data,mode}` or
 `{ok:false,kind,message,mode}`. Expected node failures remain result envelopes
 (`offline`, `invalid`, `missing`, `busy`, `reorg`); invalid browser requests return HTTP 400.
@@ -44,7 +45,7 @@ fixture substitution. Demo samples do not claim valid cryptographic signatures.
 ## Missing capabilities
 
 No timestamp exists in the consumed protocol headers. Do not estimate UTC dates,
-block intervals or TPS from height. No size/version metadata, transaction feed,
+block intervals or TPS from height. No size/version metadata,
 validator registry, staking or stream exists. The node's signed
 transaction submission route is intentionally not proxied by this read-only app.
 404 does not imply rejection or that a transaction never existed: mempool entries
@@ -62,7 +63,6 @@ type IndexedTransfer = {
     amount: string; fee: string; nonce: string; signature: string };
   status: "confirmed"; block: string; height: string; confirmations: string;
 };
-// GET /v2/transactions?cursor=<opaque>&limit=10&at=<tip>
 type TransferPage = Snapshot & {
   items: IndexedTransfer[]; next_cursor: string | null;
 };

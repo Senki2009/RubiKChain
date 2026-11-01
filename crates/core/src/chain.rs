@@ -9,6 +9,7 @@ pub struct Chain {
     canonical: BTreeMap<u64, Hash>,
     transactions: BTreeMap<Hash, Vec<Hash>>,
     addresses: BTreeMap<Hash, BTreeMap<(u64, usize), Hash>>,
+    confirmed: BTreeMap<(u64, usize), Hash>,
 }
 
 impl Chain {
@@ -22,6 +23,7 @@ impl Chain {
             canonical: BTreeMap::new(),
             transactions: BTreeMap::new(),
             addresses: BTreeMap::new(),
+            confirmed: BTreeMap::new(),
         })
     }
     pub fn ledger(&self) -> &Ledger {
@@ -109,6 +111,11 @@ impl Chain {
     fn index_address_block(&mut self, id: Hash, insert: bool) {
         let block = &self.blocks[&id];
         for (index, tx) in block.transactions.iter().enumerate() {
+            if insert {
+                self.confirmed.insert((block.header.height, index), id);
+            } else {
+                self.confirmed.remove(&(block.header.height, index));
+            }
             for address in [tx.sender, tx.recipient] {
                 let entries = self.addresses.entry(address).or_default();
                 if insert {
@@ -134,6 +141,16 @@ impl Chain {
             .get(address)
             .into_iter()
             .flat_map(|entries| entries.range(..before).rev().take(limit))
+            .map(|((_, index), id)| (&self.blocks[id], *index))
+            .collect()
+    }
+
+    /// Global canonical transfers, descending height and position; no chain scan.
+    pub fn confirmed_transfers(&self, before: (u64, usize), limit: usize) -> Vec<(&Block, usize)> {
+        self.confirmed
+            .range(..before)
+            .rev()
+            .take(limit)
             .map(|((_, index), id)| (&self.blocks[id], *index))
             .collect()
     }

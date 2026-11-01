@@ -223,7 +223,7 @@ export function parseTransaction(value: unknown): Transaction {
   };
 }
 export type AddressHistory = Snapshot & {
-  address: string; snapshot: string; snapshot_height: string;
+  address: string | null; snapshot: string; snapshot_height: string;
   items: (Transaction & { index: string })[]; next_cursor: string | null;
 };
 export function isHistoryCursor(value: string): boolean {
@@ -231,14 +231,22 @@ export function isHistoryCursor(value: string): boolean {
   return parts.length === 3 && isHash(parts[0]) && isHeight(parts[1]) && parts[1] !== "0" && /^(0|[1-9][0-9]{0,3})$/.test(parts[2]) && Number(parts[2]) < 1024;
 }
 export function parseHistory(value: unknown): AddressHistory {
-  const v = object(value), snap = snapshot(v), address = hash(v.address);
+  return parseTransferPage(value, false);
+}
+export function parseFeed(value: unknown): AddressHistory {
+  return parseTransferPage(value, true);
+}
+function parseTransferPage(value: unknown, global: boolean): AddressHistory {
+  const v = object(value), snap = snapshot(v);
+  const address = global && v.address === null ? null : hash(v.address);
+  if (global && address !== null) throw new Error("Expected global transfer page");
   const anchor = hash(v.snapshot), height = integer(v.snapshot_height);
   if (BigInt(height) > BigInt(snap.tip_height)) throw new Error("Future snapshot");
   const items = array(v.items, 20, item => {
     const raw = object(item);
     const tx = parseTransaction({ ...raw, ...snap });
     const index = integer(raw.index);
-    if (tx.status !== "confirmed" || tx.height === "0" || BigInt(tx.height!) > BigInt(height) || BigInt(index) >= BigInt(1024) || (tx.transaction.sender !== address && tx.transaction.recipient !== address)) throw new Error("Invalid history item");
+    if (tx.status !== "confirmed" || tx.height === "0" || BigInt(tx.height!) > BigInt(height) || BigInt(index) >= BigInt(1024) || (address !== null && tx.transaction.sender !== address && tx.transaction.recipient !== address)) throw new Error("Invalid history item");
     return { ...tx, index };
   });
   const seen = new Set<string>();

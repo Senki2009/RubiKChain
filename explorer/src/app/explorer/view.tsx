@@ -426,23 +426,39 @@ export function ExplorerView({ kind, id = "" }: { kind: Kind; id?: string }) {
     </>
   );
 }
-function AddressTransfers({ address, interval }: { address: string; interval: number | false }) {
+export function TransactionFeed() {
+  const [auto, setAuto] = useState(true);
+  return <>
+    <div className="scan-title-row">
+      <div><h1>Confirmed transfers</h1><p className="scan-lead">The canonical transaction history reported by this node.</p></div>
+      <div className="scan-connection">
+        <p>{auto ? "Polling every 12 seconds" : "Automatic refresh paused"}</p>
+        <button type="button" aria-pressed={!auto} onClick={() => setAuto(!auto)}>{auto ? "Pause" : "Resume"}</button>
+      </div>
+    </div>
+    <AddressTransfers interval={auto ? 12000 : false} />
+  </>;
+}
+function AddressTransfers({ address = "", interval }: { address?: string; interval: number | false }) {
   const client = useQueryClient();
   const [cursor, setCursor] = useState("");
   const [previous, setPrevious] = useState<string[]>([]);
-  const query = useRead<AddressHistory>("history", address, interval, cursor);
+  const resource = address ? "history" : "transactions";
+  const query = useRead<AddressHistory>(resource, address, interval, cursor);
   const history = query.data?.ok ? query.data.data : undefined;
-  const reset = () => { setCursor(""); setPrevious([]); void client.invalidateQueries({ queryKey: ["node", "history", address] }); };
+  const reset = () => { setCursor(""); setPrevious([]); void client.invalidateQueries({ queryKey: ["node", resource, address] }); };
   return <div className="scan-section">
-    <h3>Confirmed transfer history</h3>
+    {!address && query.data?.mode === "demo" && <div className="scan-demo" role="status"><strong>Demonstration mode</strong><span>Synthetic fixtures. No live node is connected.</span></div>}
+    {address ? <h3>Confirmed transfer history</h3> : <h2>Confirmed transfer history</h2>}
     <p>Newest first. Includes incoming, outgoing and self-transfers once. Pending transfers, genesis allocations and mining fees are excluded.</p>
     <ReadState result={query.data} error={query.error} />
     {history && <>
-      <p>History through height {formatUnits(history.snapshot_height)}. Balance above is a separate current observation.</p>
+      <p>History through height {formatUnits(history.snapshot_height)}. {address ? "Balance above is a separate current observation." : "New blocks do not shift older pages. A reorganization may require Latest history."}</p>
       {history.items.length ? <TransferTable transfers={history.items.map(item => item.transaction)} /> : <p>No confirmed transfers in this history page.</p>}
       <Observation record={history} />
     </>}
     <div className="scan-pagination">
+      {!address && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh</button>}
       <button type="button" onClick={reset}>Latest history</button>
       <button type="button" disabled={!previous.length || query.isFetching} onClick={() => { setCursor(previous.at(-1)!); setPrevious(previous.slice(0, -1)); }}>Newer transfers</button>
       <button type="button" disabled={!history?.next_cursor || query.isFetching} onClick={() => { if (history?.next_cursor) { setPrevious([...previous, cursor]); setCursor(history.next_cursor); } }}>Earlier transfers</button>

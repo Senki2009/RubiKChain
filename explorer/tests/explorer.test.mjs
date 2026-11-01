@@ -2,9 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatUnits, parseSearch, shorten } from '../src/lib/format.ts';
 import { demoRead, demoAddress } from '../src/lib/demo.ts';
-import { parseHistory, isHistoryCursor } from '../src/lib/node-api.ts';
+import { parseHistory, parseFeed, isHistoryCursor } from '../src/lib/node-api.ts';
 import { parseStatus, parsePage, parseBlock, parseAccount, parseTransaction, request } from '../src/lib/node-api.ts';
 const hash = 'a'.repeat(64);
+test('global feed has complete pagination and rejects account-scoped or duplicate results', () => {
+  const first = parseFeed(demoRead('/v1/transactions'));
+  const second = parseFeed(demoRead(`/v1/transactions?cursor=${first.next_cursor}`));
+  assert.equal(first.address, null);
+  assert.equal(new Set([...first.items, ...second.items].map(item => item.transaction.id)).size, 18);
+  assert.equal(second.next_cursor, null);
+  assert.throws(() => parseFeed(demoRead(`/v1/accounts/${demoAddress}/transactions`)));
+  assert.throws(() => parseHistory(demoRead('/v1/transactions')));
+  const raw = demoRead('/v1/transactions');
+  assert.throws(() => parseFeed({...raw, items:[raw.items[0],raw.items[0]]}));
+});
 
 test('address history validates snapshots, pagination, membership and reorg errors', async () => {
   const path = `/v1/accounts/${demoAddress}/transactions`;

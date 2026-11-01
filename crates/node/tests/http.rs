@@ -146,6 +146,83 @@ async fn get(client: &reqwest::Client, base: &str, path: &str) -> Value {
 }
 
 #[tokio::test]
+async fn global_feed_includes_unrelated_accounts_and_paginates() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(dir.path());
+    let other = SigningKey::from_bytes(&[2; 32]);
+    cfg.genesis
+        .allocations
+        .push((other.verifying_key().to_bytes(), 100));
+    let (handle, task) = rubik_node::start(cfg.clone()).unwrap();
+    let server = api::start(handle.clone(), api_config(), &cfg.genesis)
+        .await
+        .unwrap();
+    let base = format!("http://{}", server.address);
+    let client = reqwest::Client::new();
+    let tx = transfer();
+    handle
+        .submit(serde_json::to_vec(&tx).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        get(&client, &base, "/v1/transactions").await["items"],
+        json!([])
+    );
+    let other_tx = Transaction::sign(&other, 42, [9; 32], 10, 1, 0);
+    let mut ledger = cfg.genesis.ledger().unwrap();
+    let mut block = Block::candidate(&ledger, [3; 32], vec![tx.clone(), other_tx.clone()]).unwrap();
+    block.mine(100_000).unwrap();
+    ledger.apply(&block).unwrap();
+    handle
+        .import(serde_json::to_vec(&block).unwrap())
+        .await
+        .unwrap();
+    let first = get(&client, &base, "/v1/transactions?limit=1").await;
+    assert_eq!(first["address"], Value::Null);
+    assert_eq!(
+        first["items"][0]["transaction"]["id"],
+        hex::encode(other_tx.id())
+    );
+    let mut empty = Block::candidate(&ledger, [3; 32], vec![]).unwrap();
+    empty.mine(100_000).unwrap();
+    handle
+        .import(serde_json::to_vec(&empty).unwrap())
+        .await
+        .unwrap();
+    let next = get(
+        &client,
+        &base,
+        &format!(
+            "/v1/transactions?limit=1&cursor={}",
+            first["next_cursor"].as_str().unwrap()
+        ),
+    )
+    .await;
+    assert_eq!(next["snapshot"], first["snapshot"]);
+    assert_eq!(next["items"][0]["transaction"]["id"], hex::encode(tx.id()));
+    assert_eq!(next["next_cursor"], Value::Null);
+    assert_eq!(
+        get(&client, &base, "/v1/transactions").await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        client
+            .get(format!("{base}/v1/transactions?limit=21"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    server.shutdown().await.unwrap();
+    handle.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn http_transfer_mining_queries_and_restart() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = config(dir.path());
@@ -167,6 +244,10 @@ async fn http_transfer_mining_queries_and_restart() {
     assert_eq!(response.status(), 202);
     let tx_path = format!("/v1/transactions/{}", hex::encode(tx.id()));
     assert_eq!(get(&client, &base, &tx_path).await["status"], "pending");
+    assert_eq!(
+        get(&client, &base, "/v1/transactions").await["items"],
+        json!([])
+    );
     handle.set_mining(true).await.unwrap();
     timeout(Duration::from_secs(5), async {
         loop {
@@ -315,6 +396,21 @@ async fn http_reorg_removes_stale_confirmation_and_rebuilds_index() {
         .await
         .unwrap();
     let result = get(&client, &base, &tx_path).await;
+    let feed = get(&client, &base, "/v1/transactions").await;
+    assert_eq!(feed["items"].as_array().unwrap().len(), 1);
+    assert_eq!(feed["items"][0]["block"], hex::encode(replacement.id()));
+    assert_eq!(
+        client
+            .get(format!(
+                "{base}/v1/transactions?cursor={}:1:0",
+                hex::encode(original.id())
+            ))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
     assert_eq!(result["block"], hex::encode(replacement.id()));
     assert_eq!(result["confirmations"], "1");
     server.shutdown().await.unwrap();

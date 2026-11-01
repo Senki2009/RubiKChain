@@ -58,6 +58,9 @@ impl ChainStore {
     pub fn transaction_block(&self, id: &Hash) -> Option<&Block> {
         self.chain.transaction_block(id)
     }
+    pub fn confirmed_transfers(&self, before: (u64, usize), limit: usize) -> Vec<(&Block, usize)> {
+        self.chain.confirmed_transfers(before, limit)
+    }
 
     pub fn address_transfers(
         &self,

@@ -5,7 +5,7 @@ use axum::{
     http::{header, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::get,
     Json, Router,
 };
 use rubik_core::{Block, Hash, Transaction};
@@ -139,7 +139,7 @@ pub async fn start(
         .route("/v1/accounts/{id}", get(account))
         .route("/v1/accounts/{id}/transactions", get(history))
         .route("/v1/transactions/{id}", get(transaction))
-        .route("/v1/transactions", post(submit))
+        .route("/v1/transactions", get(transactions).post(submit))
         .layer(DefaultBodyLimit::max(4096))
         .layer(cors)
         .layer(middleware::from_fn_with_state(app.clone(), limits))
@@ -221,7 +221,7 @@ pub(crate) enum Read {
     BlockHash(Hash),
     Blocks(Option<u64>, usize),
     Transaction(Hash),
-    History(Hash, Option<(Hash, u64, usize)>, usize),
+    History(Option<Hash>, Option<(Hash, u64, usize)>, usize),
 }
 async fn query(app: App, read: Read) -> ApiResult {
     let value = app
@@ -258,6 +258,12 @@ async fn history(
     Path(id): Path<String>,
     Query(page): Query<HistoryPage>,
 ) -> ApiResult {
+    history_query(app, Some(hash(&id)?), page).await
+}
+async fn transactions(State(app): State<App>, Query(page): Query<HistoryPage>) -> ApiResult {
+    history_query(app, None, page).await
+}
+async fn history_query(app: App, address: Option<Hash>, page: HistoryPage) -> ApiResult {
     let limit = page.limit.unwrap_or(10);
     if !(1..=20).contains(&limit) {
         return Err(bad("limit must be 1..20"));
@@ -277,7 +283,7 @@ async fn history(
             Ok((hash(parts[0])?, height, index as usize))
         })
         .transpose()?;
-    query(app, Read::History(hash(&id)?, cursor, limit)).await
+    query(app, Read::History(address, cursor, limit)).await
 }
 async fn block(State(app): State<App>, Path(id): Path<String>) -> ApiResult {
     let read = if id.len() == 64 {
@@ -409,7 +415,10 @@ pub(crate) fn read(node: &Node, read: Read) -> Result<Value, String> {
                 return Err("history snapshot is no longer canonical".into());
             }
             let before = before.min((anchor_height, usize::MAX));
-            let rows = node.store.address_transfers(&address, before, limit + 1);
+            let rows = match address {
+                Some(address) => node.store.address_transfers(&address, before, limit + 1),
+                None => node.store.confirmed_transfers(before, limit + 1),
+            };
             let items: Vec<_> = rows.iter().take(limit).map(|(block, index)| json!({
                 "transaction":tx_value(&block.transactions[*index]), "status":"confirmed", "block":hex::encode(block.id()),
                 "height":block.header.height.to_string(), "index":index.to_string(),
@@ -426,7 +435,7 @@ pub(crate) fn read(node: &Node, read: Read) -> Result<Value, String> {
             } else {
                 None
             };
-            json!({"address":hex::encode(address), "snapshot":hex::encode(anchor), "snapshot_height":anchor_height.to_string(), "items":items, "next_cursor":next})
+            json!({"address":address.map(hex::encode), "snapshot":hex::encode(anchor), "snapshot_height":anchor_height.to_string(), "items":items, "next_cursor":next})
         }
         Read::Account(address) => {
             let account = ledger.state.0.get(&address);

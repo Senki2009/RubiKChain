@@ -64,6 +64,8 @@ connect to the node.
   Ed25519 signature bytes and observed confirmations.
 - `/explorer/address/[address]`: confirmed balance and nonce; indexed confirmed
   transfer history with pagination and explicit reorganization recovery.
+- `/explorer/transactions`: complete canonical transfer feed with server pagination,
+  snapshot cutoff, reorganization recovery and pause/resume polling.
 - `/explorer/search?q=…`: resolve hashes against block, transaction and account
   namespaces. Heights route directly; `block:`, `tx:` and `address:` select a type.
 - `/explorer/validators` and `/explorer/validators/[identity]`: explain why the
@@ -110,7 +112,7 @@ unknown, not a rejected transaction. Recent transfers cover up to four nonempty
 blocks on the displayed page, not the whole chain or mempool. The address balance
 does not include pending transfers. There is no wallet, private-key flow or write API.
 
-Future work: a global paginated transaction index, pinned snapshot
+Future work: mempool inspection, pinned snapshot
 reads, explicit protocol metadata, backend-derived time statistics if timestamps
 are introduced, event streaming with sequence/reorg semantics, and independent
 cryptographic verification. Core changes require coordination with its owner.

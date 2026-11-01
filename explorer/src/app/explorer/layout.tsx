@@ -22,6 +22,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </Link>
           <nav aria-label="Explorer navigation">
             <Link href="/explorer">Explorer</Link>
+            <Link href="/explorer/transactions">Transactions</Link>
             <Link href="/explorer/validators">Consensus</Link>
             <a href="https://github.com/Senki2009/RubiKChain/blob/main/docs/api.md">
               API <ArrowUpRight size={13} aria-hidden="true" />
