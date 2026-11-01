@@ -1,58 +1,120 @@
-# RubiKChain website and explorer
+# RubikScan
 
-Next.js, TypeScript and Tailwind. The landing-page cube is an explanatory SVG model.
-The separate `/explorer` route reads a real local RubiKChain node.
+A read-only RubikChain block explorer and the existing RubikChain landing page.
+Next.js App Router, strict TypeScript, Tailwind CSS, TanStack Query/Table, Recharts,
+Lucide and Zod. The Rust node implements fixed-difficulty SHA-256 Proof-of-Work,
+not Proof-of-Stake. This application does not modify the Rust core.
 
-## Start locally
+## Local development
 
-From the repository root, create a new testnet directory:
+### Run the complete live local network
 
-```powershell
-cargo run --locked -p rubik-node -- init-testnet testnet
-```
-
-Run the observer and miner in separate terminals:
+With Rust and Node.js installed, run from `explorer/`:
 
 ```powershell
-cargo run --locked -p rubik-node -- run testnet/node1.json testnet/transfer.json
-cargo run --locked -p rubik-node -- run testnet/node2.json
-```
-
-Omit the transfer argument on restart. In another terminal:
-
-```powershell
-cd explorer
 npm ci
+npm run local
+```
+
+This builds the Rust node and production website, starts three local PoW nodes
+and RubikScan at http://localhost:3000/explorer, and verifies real blocks,
+a confirmed transaction and its recipient balance through the website API.
+The launcher forces `live` mode even if the shell or `.env.local` selects demo.
+It submits one signed public test fixture (100 test units); it never uses a wallet
+or private credentials. The explorer itself remains read-only.
+
+Ports 3000, 41001–41003 and 42001–42003 must be free. Databases and logs live in
+`../target/rubikscan-local/` and survive restart. Ctrl+C stops the launched
+processes. `npm run local -- --skip-build` reuses existing builds; use this only
+when source has not changed. `npm run test:live` runs the same integration check
+and stops all processes on completion, returning a nonzero exit code on failure.
+These commands are for a local development testnet with public keys and test
+coins, not a public network deployment.
+
+### Connect the website to an existing node
+
+Requires Node.js 22.18+ and npm. From `explorer/`:
+
+```powershell
+npm ci
+Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000/explorer. Node.js 22.18+ is required for adapter tests.
-The default node is http://127.0.0.1:42001. To select another node, copy
-`.env.example` to `.env.local`, set `RUBIK_NODE_URL`, then restart Next.js.
-This is a server-only setting; browser input cannot select the destination.
-Next.js must run on the same host as the loopback API. Public deployment is not included.
+Open [RubikScan](http://localhost:3000/explorer). The server reads the trusted origin
+in `RUBIK_NODE_URL` (default `http://127.0.0.1:42001`). Start a node using the
+[core instructions](../README.md) and [HTTP contract](../docs/api.md). The node
+binds loopback, so Next.js must have access to that host. No browser CORS change or
+private credentials are needed. Fonts download at build time through `next/font`
+and are then self-hosted.
 
-## Behavior
+For frontend development without a node, set `RUBIK_EXPLORER_MODE=demo` in
+`.env.local` and restart Next.js. Every data screen shows a prominent synthetic
+data notice. Fixtures are deterministic, not signed or mined protocol artifacts.
+Live mode never silently falls back to demo. Change the mode back to `live` to
+connect to the node.
 
-Canonical block history, block/transaction/account lookup, confirmed balances and
-pending/confirmed transfers are real node reads. All chain integers remain exact
-strings; amounts are base units. Normal GET forms and links work without JavaScript.
-Reads happen on navigation. Refresh latest returns to the head. Earlier pages carry
-a tip marker and warn when it changes. Separate requests are not a pinned snapshot.
+## Functionality
 
-Offline, missing, invalid and empty responses are explicit. There is no synthetic
-data, fabricated hashrate, global miner count or finality claim. The website is
-read-only; no wallet or private keys are needed. Server-side reads need no CORS change.
+- `/explorer`: head observation, server-paginated canonical blocks, bounded recent
+  transfer sample and lazily loaded transfers-per-block chart.
+- `/explorer/block/[heightOrHash]`: commitments, miner, nonce, target, exact
+  transaction list, full-value copying and adjacent canonical heights.
+- `/explorer/tx/[hash]`: pending/confirmed semantics, exact amount and fee, nonce,
+  Ed25519 signature bytes and observed confirmations.
+- `/explorer/address/[address]`: confirmed balance and nonce; explicit history
+  unavailability instead of a misleading partial chain scan.
+- `/explorer/search?q=…`: resolve hashes against block, transaction and account
+  namespaces. Heights route directly; `block:`, `tx:` and `address:` select a type.
+- `/explorer/validators` and `/explorer/validators/[identity]`: explain why the
+  current PoW protocol has no validator set or staking records.
 
-## Validation
+Automatic refresh polls every 12 seconds while visible, with pause/resume,
+manual retry and tip-change notifications. No WebSocket connection is implied.
+Full hash copying, keyboard focus, semantic tables, reduced motion, mobile table
+scrolling and explicit loading/error/empty states are included. Interactive reads
+require JavaScript; server-rendered navigation and consensus notes remain readable.
 
-Run `npm test`, `npm run typecheck`, `npm run build`; preview with `npm start`.
-Adapter tests cover large integers, response validation, cursors, confirmation counts,
-HTTP failures, timeouts and response size limits. Browser checks used a real Rust
-node: block 1 -> signed transfer -> recipient balance 100, desktop/mobile layout
-and offline state after stopping the node. Rust reorganization tests remain in the workspace.
+## Checks and reproducible screenshots
 
-Fonts download during build through next/font, then are self-hosted. Building needs
-access to Google Fonts. Public hosting and adversarial HTTP load remain untested.
+```powershell
+npm test
+npm run typecheck
+npm run build
+npx playwright install chromium
+npm run test:e2e
+npm run screenshots
+```
 
-[HTTP contract](../docs/api.md) · [Adapter details](docs/api-contract.md)
+Playwright starts an isolated demo app on port 3100. Close any other instance using
+this app's development lock first. It tests explorer navigation, pagination,
+clipboard, invalid/missing/empty records, simulated disconnected/malformed API
+responses, desktop/mobile overflow and axe accessibility. Screenshot tests write
+`docs/screenshots/desktop.png` and `mobile.png`; they depict **demo data**. Test
+traces for failures are in ignored `test-results/`. Unit tests cover exact u64/u128
+values, API parsing, cancellation, bounds, confirmation consistency and failures.
+Automated axe checks supplement manual keyboard/visual inspection, not certify it.
+
+## Limitations and roadmap
+
+There are no API timestamps, token decimal metadata, block byte sizes, protocol
+version field, global confirmed-transfer count, time-based statistics, validator
+set, streaming events, or paginated account history. These are documented in the
+[API contract](docs/api-contract.md), including proposed future contracts. The
+chart is indexed by block height, never labeled as transactions over time.
+
+This explorer trusts one node's reported data. It does not verify signatures,
+recompute commitments or independently prove canonical inclusion. Reads are not
+atomic snapshots. PoW confirmations can change after reorganizations; absence is
+unknown, not a rejected transaction. Recent transfers cover up to four nonempty
+blocks on the displayed page, not the whole chain or mempool. The address balance
+does not include pending transfers. There is no wallet, private-key flow or write API.
+
+Future work: versioned paginated transaction/address indexes, pinned snapshot
+reads, explicit protocol metadata, backend-derived time statistics if timestamps
+are introduced, event streaming with sequence/reorg semantics, and independent
+cryptographic verification. Core changes require coordination with its owner.
+
+[Architecture](docs/architecture.md) · [Design direction](docs/design-direction.md)
+
+![RubikScan desktop — synthetic demonstration data](docs/screenshots/desktop.png)

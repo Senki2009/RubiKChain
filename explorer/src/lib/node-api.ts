@@ -1,84 +1,330 @@
+import { z } from "zod";
 // Server-side adapter: never accepts a destination URL from browser input.
-export type Result<T> = { ok: true; data: T } | { ok: false; kind: "offline" | "invalid" | "missing" | "busy"; message: string };
+export type Result<T> =
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      kind: "offline" | "invalid" | "missing" | "busy";
+      message: string;
+    };
 type RecordValue = Record<string, unknown>;
 export type Snapshot = { tip: string; tip_height: string };
-export type Status = { chain_id: string; genesis: string; height: string; tip: string; chainwork: string; state_root: string; difficulty_bits: number; pending: number; peers: number };
-export type Transfer = { id: string; chain_id: string; sender: string; recipient: string; amount: string; fee: string; nonce: string; signature: string };
-export type BlockSummary = { id: string; height: string; parent: string; miner: string; nonce: string; target: string; transaction_count: string; transaction_root: string; state_root: string; chain_id: string };
-export type Block = BlockSummary & Snapshot & { canonical: boolean; transactions: Transfer[] };
-export type BlockPage = Snapshot & { items: BlockSummary[]; next_before: string | null };
-export type Account = Snapshot & { address: string; exists: boolean; balance: string; nonce: string };
-export type Transaction = Snapshot & { transaction: Transfer; status: "pending" | "confirmed"; block?: string; height?: string; confirmations?: string };
+export type Status = {
+  chain_id: string;
+  genesis: string;
+  height: string;
+  tip: string;
+  chainwork: string;
+  state_root: string;
+  difficulty_bits: number;
+  pending: number;
+  peers: number;
+};
+export type Transfer = {
+  id: string;
+  chain_id: string;
+  sender: string;
+  recipient: string;
+  amount: string;
+  fee: string;
+  nonce: string;
+  signature: string;
+};
+export type BlockSummary = {
+  id: string;
+  height: string;
+  parent: string;
+  miner: string;
+  nonce: string;
+  target: string;
+  transaction_count: string;
+  transaction_root: string;
+  state_root: string;
+  chain_id: string;
+};
+export type Block = BlockSummary &
+  Snapshot & { canonical: boolean; transactions: Transfer[] };
+export type BlockPage = Snapshot & {
+  items: BlockSummary[];
+  next_before: string | null;
+};
+export type Account = Snapshot & {
+  address: string;
+  exists: boolean;
+  balance: string;
+  nonce: string;
+};
+export type Transaction = Snapshot & {
+  transaction: Transfer;
+  status: "pending" | "confirmed";
+  block?: string;
+  height?: string;
+  confirmations?: string;
+};
 const U64 = BigInt("18446744073709551615");
 const U128 = BigInt("340282366920938463463374607431768211455");
-export function isHash(value: string): boolean { return /^[0-9a-fA-F]{64}$/.test(value); }
-export function isHeight(value: string): boolean { return /^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) <= U64; }
+export function isHash(value: string): boolean {
+  return /^[0-9a-fA-F]{64}$/.test(value);
+}
+export function isHeight(value: string): boolean {
+  return /^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) <= U64;
+}
 function object(value: unknown): RecordValue {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected object");
-  return value as RecordValue;
+  return z.record(z.string(), z.unknown()).parse(value);
 }
-function string(value: unknown): string { if (typeof value !== "string") throw new Error("Expected string"); return value; }
-function hash(value: unknown): string { const s = string(value); if (!isHash(s)) throw new Error("Invalid hash"); return s.toLowerCase(); }
+function string(value: unknown): string {
+  return z.string().parse(value);
+}
+function hash(value: unknown): string {
+  const s = string(value);
+  if (!isHash(s)) throw new Error("Invalid hash");
+  return s.toLowerCase();
+}
 function integer(value: unknown, max = U64): string {
-  const s = string(value); if (!/^(0|[1-9][0-9]{0,38})$/.test(s) || BigInt(s) > max) throw new Error("Invalid integer"); return s;
+  const s = string(value);
+  if (!/^(0|[1-9][0-9]{0,38})$/.test(s) || BigInt(s) > max)
+    throw new Error("Invalid integer");
+  return s;
 }
-function count(value: unknown, max: number): number { if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > max) throw new Error("Invalid count"); return value; }
-function bool(value: unknown): boolean { if (typeof value !== "boolean") throw new Error("Invalid boolean"); return value; }
-function snapshot(v: RecordValue): Snapshot { return { tip: hash(v.tip), tip_height: integer(v.tip_height) }; }
-function array<T>(value: unknown, max: number, parse: (v: unknown) => T): T[] { if (!Array.isArray(value) || value.length > max) throw new Error("Invalid array"); return value.map(parse); }
+function count(value: unknown, max: number): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 0 ||
+    value > max
+  )
+    throw new Error("Invalid count");
+  return value;
+}
+function bool(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid boolean");
+  return value;
+}
+function snapshot(v: RecordValue): Snapshot {
+  return { tip: hash(v.tip), tip_height: integer(v.tip_height) };
+}
+function array<T>(value: unknown, max: number, parse: (v: unknown) => T): T[] {
+  if (!Array.isArray(value) || value.length > max)
+    throw new Error("Invalid array");
+  return value.map(parse);
+}
 export function parseStatus(value: unknown): Status {
-  const v = object(value); return { chain_id:integer(v.chain_id), genesis:hash(v.genesis),height:integer(v.height),tip:hash(v.tip),chainwork:integer(v.chainwork,U128),state_root:hash(v.state_root),difficulty_bits:count(v.difficulty_bits,24),pending:count(v.pending,4096),peers:count(v.peers,32) };
+  const v = object(value);
+  return {
+    chain_id: integer(v.chain_id),
+    genesis: hash(v.genesis),
+    height: integer(v.height),
+    tip: hash(v.tip),
+    chainwork: integer(v.chainwork, U128),
+    state_root: hash(v.state_root),
+    difficulty_bits: count(v.difficulty_bits, 24),
+    pending: count(v.pending, 4096),
+    peers: count(v.peers, 32),
+  };
 }
 function transfer(value: unknown): Transfer {
-  const v=object(value); const signature=string(v.signature); if (!/^[0-9a-f]{128}$/i.test(signature)) throw new Error("Invalid signature");
-  return { id:hash(v.id),chain_id:integer(v.chain_id),sender:hash(v.sender),recipient:hash(v.recipient),amount:integer(v.amount),fee:integer(v.fee),nonce:integer(v.nonce),signature };
+  const v = object(value);
+  const signature = string(v.signature);
+  if (!/^[0-9a-f]{128}$/i.test(signature)) throw new Error("Invalid signature");
+  return {
+    id: hash(v.id),
+    chain_id: integer(v.chain_id),
+    sender: hash(v.sender),
+    recipient: hash(v.recipient),
+    amount: integer(v.amount),
+    fee: integer(v.fee),
+    nonce: integer(v.nonce),
+    signature,
+  };
 }
 function summary(value: unknown): BlockSummary {
-  const v=object(value); const transaction_count=integer(v.transaction_count); if (BigInt(transaction_count)>BigInt(1024)) throw new Error("Too many transfers");
-  return {id:hash(v.id),height:integer(v.height),parent:hash(v.parent),miner:hash(v.miner),nonce:integer(v.nonce),target:hash(v.target),transaction_count,transaction_root:hash(v.transaction_root),state_root:hash(v.state_root),chain_id:integer(v.chain_id)};
+  const v = object(value);
+  const transaction_count = integer(v.transaction_count);
+  if (BigInt(transaction_count) > BigInt(1024))
+    throw new Error("Too many transfers");
+  return {
+    id: hash(v.id),
+    height: integer(v.height),
+    parent: hash(v.parent),
+    miner: hash(v.miner),
+    nonce: integer(v.nonce),
+    target: hash(v.target),
+    transaction_count,
+    transaction_root: hash(v.transaction_root),
+    state_root: hash(v.state_root),
+    chain_id: integer(v.chain_id),
+  };
 }
 export function parsePage(value: unknown): BlockPage {
-  const v=object(value); const items=array(v.items,20,summary); const next_before=v.next_before === null ? null : integer(v.next_before);
-  const snap=snapshot(v);
-  for(let i=0;i<items.length;i++) {
-    if(BigInt(items[i].height)>BigInt(snap.tip_height) || items[i].height==="0" || (i>0 && BigInt(items[i-1].height)-BigInt(1)!==BigInt(items[i].height))) throw new Error("Invalid block order");
+  const v = object(value);
+  const items = array(v.items, 20, summary);
+  const next_before = v.next_before === null ? null : integer(v.next_before);
+  const snap = snapshot(v);
+  for (let i = 0; i < items.length; i++) {
+    if (
+      BigInt(items[i].height) > BigInt(snap.tip_height) ||
+      items[i].height === "0" ||
+      (i > 0 &&
+        BigInt(items[i - 1].height) - BigInt(1) !== BigInt(items[i].height))
+    )
+      throw new Error("Invalid block order");
   }
-  if(next_before!==null && (!items.length || next_before!==items[items.length-1].height || next_before==="1")) throw new Error("Invalid pagination cursor");
-  return {...snap,items,next_before};
+  if (
+    next_before !== null &&
+    (!items.length ||
+      next_before !== items[items.length - 1].height ||
+      next_before === "1")
+  )
+    throw new Error("Invalid pagination cursor");
+  return { ...snap, items, next_before };
 }
 export function parseBlock(value: unknown): Block {
-  const v=object(value); const block=summary(v); const transactions=array(v.transactions,1024,transfer);
-  if(String(transactions.length)!==block.transaction_count) throw new Error("Invalid transaction count");
-  return {...block,...snapshot(v),canonical:bool(v.canonical),transactions};
+  const v = object(value);
+  const block = summary(v);
+  const transactions = array(v.transactions, 1024, transfer);
+  if (String(transactions.length) !== block.transaction_count)
+    throw new Error("Invalid transaction count");
+  return {
+    ...block,
+    ...snapshot(v),
+    canonical: bool(v.canonical),
+    transactions,
+  };
 }
-export function parseAccount(value: unknown): Account { const v=object(value); return {...snapshot(v),address:hash(v.address),exists:bool(v.exists),balance:integer(v.balance),nonce:integer(v.nonce)}; }
+export function parseAccount(value: unknown): Account {
+  const v = object(value);
+  return {
+    ...snapshot(v),
+    address: hash(v.address),
+    exists: bool(v.exists),
+    balance: integer(v.balance),
+    nonce: integer(v.nonce),
+  };
+}
 export function parseTransaction(value: unknown): Transaction {
-  const v=object(value); const base={...snapshot(v),transaction:transfer(v.transaction)};
-  if(v.status==="pending") return {...base,status:"pending"};
-  if(v.status!=="confirmed") throw new Error("Invalid transaction status");
-  const height=integer(v.height), confirmations=integer(v.confirmations);
-  if(BigInt(height)>BigInt(base.tip_height) || BigInt(confirmations)!==BigInt(base.tip_height)-BigInt(height)+BigInt(1)) throw new Error("Invalid confirmation count");
-  return {...base,status:"confirmed",block:hash(v.block),height,confirmations};
+  const v = object(value);
+  const base = { ...snapshot(v), transaction: transfer(v.transaction) };
+  if (v.status === "pending") return { ...base, status: "pending" };
+  if (v.status !== "confirmed") throw new Error("Invalid transaction status");
+  const height = integer(v.height),
+    confirmations = integer(v.confirmations);
+  if (
+    BigInt(height) > BigInt(base.tip_height) ||
+    BigInt(confirmations) !==
+      BigInt(base.tip_height) - BigInt(height) + BigInt(1)
+  )
+    throw new Error("Invalid confirmation count");
+  return {
+    ...base,
+    status: "confirmed",
+    block: hash(v.block),
+    height,
+    confirmations,
+  };
 }
-export async function request<T>(path: string, parse: (value: unknown) => T, options: {base?: string; fetcher?: typeof fetch; timeout?: number} = {}): Promise<Result<T>> {
+export async function request<T>(
+  path: string,
+  parse: (value: unknown) => T,
+  options: {
+    base?: string;
+    fetcher?: typeof fetch;
+    timeout?: number;
+    signal?: AbortSignal;
+  } = {},
+): Promise<Result<T>> {
   let base: URL;
   try {
-    base=new URL(options.base ?? process.env.RUBIK_NODE_URL ?? "http://127.0.0.1:42001");
-    if(!["http:","https:"].includes(base.protocol) || base.username || base.password || base.pathname!=="/" || base.search || base.hash || !path.startsWith("/v1/")) throw new Error();
-  } catch { return {ok:false,kind:"invalid",message:"Node connection configuration is invalid."}; }
-  const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),options.timeout ?? 4000);
+    base = new URL(
+      options.base ?? process.env.RUBIK_NODE_URL ?? "http://127.0.0.1:42001",
+    );
+    if (
+      !["http:", "https:"].includes(base.protocol) ||
+      base.username ||
+      base.password ||
+      base.pathname !== "/" ||
+      base.search ||
+      base.hash ||
+      !path.startsWith("/v1/")
+    )
+      throw new Error();
+  } catch {
+    return {
+      ok: false,
+      kind: "invalid",
+      message: "Node connection configuration is invalid.",
+    };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeout ?? 4000);
   try {
-    const response=await (options.fetcher ?? fetch)(new URL(path,base),{cache:"no-store",signal:controller.signal,redirect:"error",headers:{Accept:"application/json"}});
-    if(response.status===404) return {ok:false,kind:"missing",message:"Not found on this node. A transaction may be absent after a reorganization or restart."};
-    if(response.status===429 || response.status===503) return {ok:false,kind:"busy",message:"The node is busy or unavailable. Try again shortly."};
-    if(!response.ok) return {ok:false,kind:"invalid",message:"The node rejected this read request."};
-    const reader=response.body?.getReader(); if(!reader) throw new Error("Missing response");
-    const chunks:Uint8Array[]=[];let size=0;
-    try { while(true) { const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2*1024*1024)throw new Error("Response too large");chunks.push(value); } }
-    finally { await reader.cancel(); }
-    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
-    try { return {ok:true,data:parse(JSON.parse(new TextDecoder().decode(bytes)))}; }
-    catch { return {ok:false,kind:"invalid",message:"The node returned data that does not match the RubiKChain API."}; }
-  } catch { return {ok:false,kind:"offline",message:"Cannot read the node. Check that it is running, then retry."}; }
-  finally { clearTimeout(timer); }
+    const response = await (options.fetcher ?? fetch)(new URL(path, base), {
+      cache: "no-store",
+      signal: options.signal
+        ? AbortSignal.any([controller.signal, options.signal])
+        : controller.signal,
+      redirect: "error",
+      headers: { Accept: "application/json" },
+    });
+    if (response.status === 404)
+      return {
+        ok: false,
+        kind: "missing",
+        message:
+          "Not found on this node. A transaction may be absent after a reorganization or restart.",
+      };
+    if (response.status === 429 || response.status === 503)
+      return {
+        ok: false,
+        kind: "busy",
+        message: "The node is busy or unavailable. Try again shortly.",
+      };
+    if (!response.ok)
+      return {
+        ok: false,
+        kind: "invalid",
+        message: "The node rejected this read request.",
+      };
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("Missing response");
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > 2 * 1024 * 1024) throw new Error("Response too large");
+        chunks.push(value);
+      }
+    } finally {
+      await reader.cancel();
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    try {
+      return {
+        ok: true,
+        data: parse(JSON.parse(new TextDecoder().decode(bytes))),
+      };
+    } catch {
+      return {
+        ok: false,
+        kind: "invalid",
+        message:
+          "The node returned data that does not match the RubiKChain API.",
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      kind: "offline",
+      message: "Cannot read the node. Check that it is running, then retry.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }

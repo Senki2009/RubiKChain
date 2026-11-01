@@ -5,6 +5,7 @@ permissions:
 jobs:
   explorer:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: explorer
@@ -19,3 +20,10 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+      - run: cargo build --locked -p rubik-node
+        working-directory: .
+      - run: npm run test:live -- --skip-build
