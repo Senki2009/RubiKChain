@@ -11,6 +11,7 @@ import {
   isHistoryCursor,
   parseHistory,
   parseFeed,
+  parsePool,
 } from "@/lib/node-api";
 import { demoRead } from "@/lib/demo";
 
@@ -22,7 +23,10 @@ export async function GET(req: NextRequest) {
   const before = params.get("before");
   let path: string;
   let parse: (value: unknown) => unknown;
-  if (resource === "transactions" && !id && (!before || isHistoryCursor(before))) {
+  if (resource === "mempool" && !id && !before) {
+    path = "/v1/mempool?limit=20";
+    parse = parsePool;
+  } else if (resource === "transactions" && !id && (!before || isHistoryCursor(before))) {
     path = `/v1/transactions?limit=10${before ? `&cursor=${encodeURIComponent(before)}` : ""}`;
     parse = parseFeed;
   } else if (resource === "history" && isHash(id) && (!before || isHistoryCursor(before))) {

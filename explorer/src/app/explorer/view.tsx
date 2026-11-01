@@ -12,6 +12,7 @@ import type {
   Transaction,
   Result,
   AddressHistory,
+  PoolSnapshot,
 } from "@/lib/node-api";
 import { formatUnits, parseSearch } from "@/lib/format";
 import { Fields, HashValue, Notice, Loading } from "./ui";
@@ -437,6 +438,33 @@ export function TransactionFeed() {
       </div>
     </div>
     <AddressTransfers interval={auto ? 12000 : false} />
+  </>;
+}
+export function MempoolView() {
+  const [auto, setAuto] = useState(true);
+  const query = useRead<PoolSnapshot>("mempool", "", auto ? 12000 : false);
+  const pool = query.data?.ok && !query.isError ? query.data.data : undefined;
+  return <>
+    {query.data?.mode === "demo" && <div className="scan-demo" role="status"><strong>Demonstration mode</strong><span>Synthetic fixtures. No live node is connected.</span></div>}
+    <div className="scan-title-row">
+      <div><h1>Pending transfers</h1><p className="scan-lead">This node’s mempool. Acceptance does not guarantee inclusion in a block.</p></div>
+      <div className="scan-connection">
+        <p>{auto ? "Polling every 12 seconds" : "Automatic refresh paused"}</p>
+        <button type="button" aria-pressed={!auto} onClick={() => setAuto(!auto)}>{auto ? "Pause" : "Resume"}</button>
+        <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh</button>
+      </div>
+    </div>
+    <section className="scan-section">
+      <h2>Observed mempool</h2>
+      <p>Up to 20 entries ordered by sender and nonce, not arrival time or mining priority. Pending entries can disappear after mining, a restart or reorganization. Open a transaction to check its current status.</p>
+      <ReadState result={query.data} error={query.error} />
+      {pool && <>
+        <p>{pool.total} pending · {formatUnits(pool.bytes)} bytes of node-encoded pool data · showing {pool.items.length}</p>
+        {pool.truncated && <Notice title="Partial mempool view">More than 20 entries are pending. This table is a bounded sample, not the full pool.</Notice>}
+        {pool.items.length ? <TransferTable transfers={pool.items} caption="Pending transfers observed on this node; not confirmed" /> : <p>No pending transfers on this node at this observation.</p>}
+        <Observation record={pool} />
+      </>}
+    </section>
   </>;
 }
 function AddressTransfers({ address = "", interval }: { address?: string; interval: number | false }) {

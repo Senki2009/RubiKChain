@@ -134,6 +134,7 @@ pub async fn start(
         .allow_headers([header::CONTENT_TYPE]);
     let router = Router::new()
         .route("/v1/status", get(status))
+        .route("/v1/mempool", get(mempool))
         .route("/v1/blocks", get(blocks))
         .route("/v1/blocks/{id}", get(block))
         .route("/v1/accounts/{id}", get(account))
@@ -216,6 +217,7 @@ async fn status(State(app): State<App>) -> ApiResult {
     ))
 }
 pub(crate) enum Read {
+    Mempool(usize),
     Account(Hash),
     BlockHeight(u64),
     BlockHash(Hash),
@@ -246,6 +248,18 @@ async fn query(app: App, read: Read) -> ApiResult {
 }
 async fn account(State(app): State<App>, Path(id): Path<String>) -> ApiResult {
     query(app, Read::Account(hash(&id)?)).await
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PoolPage {
+    limit: Option<usize>,
+}
+async fn mempool(State(app): State<App>, Query(page): Query<PoolPage>) -> ApiResult {
+    let limit = page.limit.unwrap_or(20);
+    if !(1..=20).contains(&limit) {
+        return Err(bad("limit must be 1..20"));
+    }
+    query(app, Read::Mempool(limit)).await
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -392,6 +406,10 @@ fn block_value(block: &Block, details: bool) -> Value {
 pub(crate) fn read(node: &Node, read: Read) -> Result<Value, String> {
     let ledger = node.store.ledger();
     let mut result = match read {
+        Read::Mempool(limit) => {
+            let items: Vec<_> = node.pool.page(0, limit).iter().map(tx_value).collect();
+            json!({"items":items, "total":node.pool.len(), "bytes":node.pool.bytes().to_string(), "truncated":node.pool.len() > limit})
+        }
         Read::History(address, cursor, limit) => {
             let (anchor, before) = cursor.map_or(
                 (ledger.tip, (ledger.height, usize::MAX)),

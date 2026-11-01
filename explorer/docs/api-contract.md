@@ -10,6 +10,7 @@ without changing consensus rules or signed encodings.
 | Node route | Consumed fields / semantics |
 | --- | --- |
 | `GET /v1/status` | chain ID, genesis, height, tip, cumulative chainwork, state root, difficulty bits, pending count, peer count |
+| `GET /v1/mempool?limit=20` | signed pending transfer sample, total count, node-encoded bytes, explicit truncation, tip and height from one actor read |
 | `GET /v1/blocks?limit=10&before=H` | descending canonical summaries, exclusive height cursor, tip, tip height; at most 20 summaries supported by node |
 | `GET /v1/blocks/{heightOrHash}` | summary plus canonical boolean and full transfers; parent, miner, target, nonce, transaction root and state root |
 | `GET /v1/transactions/{hash}` | signed transfer with `pending`, or `confirmed` plus canonical block, height and confirmations; unknown is HTTP 404 |
@@ -25,7 +26,7 @@ Block summaries contain `id`, `height`, `chain_id`, `parent`, `miner`, `nonce`,
 `target`, `transaction_count`, `transaction_root`, `state_root`. Transfers contain
 `id`, `chain_id`, `sender`, `recipient`, `amount`, `fee`, `nonce`, `signature`.
 
-The browser requests `/api/explorer?resource=status|blocks|block|tx|address|history|transactions` with
+The browser requests `/api/explorer?resource=status|blocks|block|tx|address|history|transactions|mempool` with
 validated `id`/`before` parameters. Responses use `{ok:true,data,mode}` or
 `{ok:false,kind,message,mode}`. Expected node failures remain result envelopes
 (`offline`, `invalid`, `missing`, `busy`, `reorg`); invalid browser requests return HTTP 400.

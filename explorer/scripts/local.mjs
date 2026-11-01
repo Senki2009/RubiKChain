@@ -127,6 +127,9 @@ try {
   const feed = await read('transactions');
   assert.equal(feed.address, null);
   assert.ok(feed.items.some(item => item.transaction.id === id));
+  const pool = await read('mempool');
+  assert.equal(pool.items.some(item => item.id === id), false);
+  assert.ok(pool.total >= pool.items.length);
   assert.ok((await read('block', tx.block)).transactions.some(item => item.id === id));
   console.log(`LIVE CHECK PASSED: node, blocks, transaction ${id}, address.\nRubikScan: http://localhost:3000/explorer\nCtrl+C stops this stack; databases are preserved.`);
   if (checking) stop();

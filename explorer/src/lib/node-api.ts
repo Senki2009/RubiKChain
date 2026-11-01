@@ -201,6 +201,21 @@ export function parseAccount(value: unknown): Account {
     nonce: integer(v.nonce),
   };
 }
+export type PoolSnapshot = Snapshot & { items: Transfer[]; total: number; bytes: string; truncated: boolean };
+export function parsePool(value: unknown): PoolSnapshot {
+  const v = object(value);
+  const items = array(v.items, 20, transfer);
+  const total = count(v.total, 4096), bytes = integer(v.bytes), truncated = bool(v.truncated);
+  if (items.length > total || truncated !== (items.length < total) || (total > 0 && !items.length)) throw new Error("Invalid mempool counts");
+  const ids = new Set<string>();
+  items.forEach((item, index) => {
+    if (ids.has(item.id)) throw new Error("Duplicate pending transfer");
+    ids.add(item.id);
+    const previous = items[index - 1];
+    if (previous && (previous.sender > item.sender || (previous.sender === item.sender && BigInt(previous.nonce) >= BigInt(item.nonce)))) throw new Error("Invalid mempool order");
+  });
+  return { ...snapshot(v), items, total, bytes, truncated };
+}
 export function parseTransaction(value: unknown): Transaction {
   const v = object(value);
   const base = { ...snapshot(v), transaction: transfer(v.transaction) };

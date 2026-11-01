@@ -223,6 +223,72 @@ async fn global_feed_includes_unrelated_accounts_and_paginates() {
 }
 
 #[tokio::test]
+async fn mempool_bounds_order_and_volatile_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(dir.path());
+    cfg.pool_entries = 32;
+    let (handle, task) = rubik_node::start(cfg.clone()).unwrap();
+    let server = api::start(handle.clone(), api_config(), &cfg.genesis)
+        .await
+        .unwrap();
+    let base = format!("http://{}", server.address);
+    let client = reqwest::Client::new();
+    assert_eq!(get(&client, &base, "/v1/mempool").await["total"], 0);
+    for nonce in 0..21 {
+        let tx = Transaction::sign(&SigningKey::from_bytes(&[1; 32]), 42, [2; 32], 1, 1, nonce);
+        handle
+            .submit(serde_json::to_vec(&tx).unwrap())
+            .await
+            .unwrap();
+    }
+    let pool = get(&client, &base, "/v1/mempool").await;
+    assert_eq!(pool["total"], 21);
+    assert_eq!(pool["items"].as_array().unwrap().len(), 20);
+    assert_eq!(pool["truncated"], true);
+    assert!(pool["bytes"].as_str().unwrap().parse::<u64>().unwrap() > 0);
+    for (index, tx) in pool["items"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(tx["nonce"], index.to_string());
+    }
+    assert_eq!(
+        get(&client, &base, "/v1/mempool?limit=1").await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    for suffix in ["limit=0", "limit=21", "offset=20", "limit=abc"] {
+        assert_eq!(
+            client
+                .get(format!("{base}/v1/mempool?{suffix}"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
+    }
+    server.shutdown().await.unwrap();
+    handle.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+    let (handle, task) = rubik_node::start(cfg.clone()).unwrap();
+    let server = api::start(handle.clone(), api_config(), &cfg.genesis)
+        .await
+        .unwrap();
+    assert_eq!(
+        get(
+            &client,
+            &format!("http://{}", server.address),
+            "/v1/mempool"
+        )
+        .await["items"],
+        json!([])
+    );
+    server.shutdown().await.unwrap();
+    handle.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn http_transfer_mining_queries_and_restart() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = config(dir.path());
@@ -244,6 +310,9 @@ async fn http_transfer_mining_queries_and_restart() {
     assert_eq!(response.status(), 202);
     let tx_path = format!("/v1/transactions/{}", hex::encode(tx.id()));
     assert_eq!(get(&client, &base, &tx_path).await["status"], "pending");
+    let pool = get(&client, &base, "/v1/mempool").await;
+    assert_eq!(pool["total"], 1);
+    assert_eq!(pool["items"][0]["id"], hex::encode(tx.id()));
     assert_eq!(
         get(&client, &base, "/v1/transactions").await["items"],
         json!([])
@@ -260,6 +329,7 @@ async fn http_transfer_mining_queries_and_restart() {
     .await
     .unwrap();
     handle.set_mining(false).await.unwrap();
+    assert_eq!(get(&client, &base, "/v1/mempool").await["total"], 0);
     let account = get(
         &client,
         &base,
@@ -362,6 +432,10 @@ async fn http_reorg_removes_stale_confirmation_and_rebuilds_index() {
     assert_eq!(get(&client, &base, &tx_path).await["status"], "pending");
     let history_path = format!("/v1/accounts/{}/transactions", hex::encode([2; 32]));
     assert_eq!(get(&client, &base, &history_path).await["items"], json!([]));
+    assert_eq!(
+        get(&client, &base, "/v1/mempool").await["items"][0]["id"],
+        hex::encode(tx.id())
+    );
     assert_eq!(
         client
             .get(format!(

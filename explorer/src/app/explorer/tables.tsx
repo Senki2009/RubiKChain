@@ -111,7 +111,7 @@ export const BlockTable = memo(function BlockTable({ blocks }: { blocks: BlockSu
     />
   );
 });
-export function TransferTable({ transfers }: { transfers: Transfer[] }) {
+export function TransferTable({ transfers, caption = "Transfers included in observed blocks; open a transaction to check current confirmation status" }: { transfers: Transfer[]; caption?: string }) {
   const columns = useMemo<ColumnDef<Transfer>[]>(
     () => [
       {
@@ -150,7 +150,7 @@ export function TransferTable({ transfers }: { transfers: Transfer[] }) {
     <Table
       data={transfers}
       columns={columns}
-      caption="Transfers included in observed blocks; open a transaction to check current confirmation status"
+      caption={caption}
     />
   ) : (
     <p className="scan-empty">No transfers in this block selection.</p>

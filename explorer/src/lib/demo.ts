@@ -38,6 +38,7 @@ const blocks = Array.from({ length: 24 }, (_, i) => {
 });
 export function demoRead(path: string): unknown | null {
   const url = new URL(path, "http://demo.local");
+  if (url.pathname === "/v1/mempool") return { ...snapshot, items: transfers(25), total: 1, bytes: "512", truncated: false };
   if (url.pathname === "/v1/status")
     return {
       chain_id: "42",
@@ -47,7 +48,7 @@ export function demoRead(path: string): unknown | null {
       chainwork: "384",
       state_root: hex(3024),
       difficulty_bits: 4,
-      pending: 0,
+      pending: 1,
       peers: 2,
     };
   if (url.pathname === "/v1/blocks") {
@@ -91,6 +92,7 @@ export function demoRead(path: string): unknown | null {
       nonce: "18",
     };
   if (url.pathname.startsWith("/v1/transactions/")) {
+    if (id === transfers(25)[0].id) return { ...snapshot, transaction: transfers(25)[0], status: "pending" };
     const block = blocks.find((b) =>
       transfers(Number(b.height)).some((t) => t.id === id),
     );

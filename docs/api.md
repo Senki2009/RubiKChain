@@ -41,6 +41,7 @@ fixture. Existing RubiKChain v1 databases remain compatible.
 | Method and route | Result |
 | --- | --- |
 | GET `/v1/status` | Chain ID, genesis, difficulty, tip, chainwork, state root, mempool and observed peer counts |
+| GET `/v1/mempool?limit=20` | Bounded pending transfer sample (1–20), total entry count, encoded bytes, truncation flag and observed chain tip |
 | GET `/v1/blocks?limit=10&before=100` | Canonical block summaries descending, excluding `before`; limit 1–20 |
 | GET `/v1/blocks/{height-or-hash}` | Full block, transactions and `canonical` flag; hash may identify a side branch |
 | GET `/v1/accounts/{address}` | Confirmed balance and next nonce; absent account returns `exists:false`, balance/nonce `"0"` |
@@ -73,7 +74,21 @@ transaction, or a side-branch transaction absent from the current pool, returns
 404. After a reorg a disconnected transfer can become pending, confirmed in a new
 block, or absent if invalid for the new state. A confirmation count is not finality.
 
-### Address transfer history
+### Mempool observation
+
+`GET /v1/mempool` returns `items` (signed transfer objects), `total` (bounded
+number), `bytes` (decimal string), `truncated` (boolean), `tip` and `tip_height`.
+The entire result is one actor read. Entries are ordered by sender bytes and then
+nonce, not arrival time or mining priority. `bytes` counts the node's serialized
+pool entries, not block size or network traffic. If more than `limit` entries
+exist, only the first entries are returned with `truncated:true`; there is no
+pagination or promise of a stable pool between requests. Pending entries are
+volatile, disappear on restart, and may leave or re-enter the pool after mining
+or reorganization. Absence is not evidence of confirmation; query the transaction
+endpoint for current pending/confirmed status. This endpoint does not submit or
+cancel transfers and never exposes private keys.
+
+### Confirmed transfer history
 
 The global `GET /v1/transactions` feed uses the same page shape and cursor rules
 below, with `address:null`. It includes transfers from all accounts, once per

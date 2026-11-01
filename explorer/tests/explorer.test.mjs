@@ -2,9 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatUnits, parseSearch, shorten } from '../src/lib/format.ts';
 import { demoRead, demoAddress } from '../src/lib/demo.ts';
-import { parseHistory, parseFeed, isHistoryCursor } from '../src/lib/node-api.ts';
+import { parseHistory, parseFeed, parsePool, isHistoryCursor } from '../src/lib/node-api.ts';
 import { parseStatus, parsePage, parseBlock, parseAccount, parseTransaction, request } from '../src/lib/node-api.ts';
 const hash = 'a'.repeat(64);
+test('mempool validates bounds and pending demo lookup without claiming confirmation', () => {
+  const raw = demoRead('/v1/mempool'), pool = parsePool(raw);
+  assert.equal(pool.total, 1);
+  assert.equal(pool.truncated, false);
+  assert.equal(parseTransaction(demoRead(`/v1/transactions/${pool.items[0].id}`)).status, 'pending');
+  assert.equal(parseFeed(demoRead('/v1/transactions')).items.some(item => item.transaction.id === pool.items[0].id), false);
+  assert.throws(() => parsePool({...raw,total:0}));
+  assert.throws(() => parsePool({...raw,total:4097}));
+  assert.throws(() => parsePool({...raw,truncated:true}));
+  assert.throws(() => parsePool({...raw,items:[raw.items[0],raw.items[0]],total:2}));
+  assert.equal(parsePool({...raw,items:[],total:0,bytes:'0'}).items.length, 0);
+});
 test('global feed has complete pagination and rejects account-scoped or duplicate results', () => {
   const first = parseFeed(demoRead('/v1/transactions'));
   const second = parseFeed(demoRead(`/v1/transactions?cursor=${first.next_cursor}`));
