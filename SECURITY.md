@@ -2,7 +2,8 @@
 
 Educational experimental software, not independently audited or suitable for
 real assets. Fixture keys are public. Never log or transmit private signing keys.
-Secure key generation/storage and a real wallet lifecycle remain planned.
+An experimental encrypted CLI wallet is implemented; recovery, password rotation
+and independent wallet review remain outstanding. See [wallet limits](docs/wallet.md).
 
 Implemented: strict Ed25519 transaction verification, chain-bound signing domains,
 exact nonces, checked arithmetic, fixed-supply conservation, atomic state execution,

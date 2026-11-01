@@ -54,7 +54,7 @@ Expose only real chain data in the explorer. Reproduce with Docker Compose.
 | Ledger | Signatures, arithmetic, rollback, persistence | Implemented |
 | PoW | Work validation, bounded mining, forks, reorg and restart tests | Implemented; see testing.md |
 | Mempool/node | Nonce reservations, fee ordering, reorg recovery, lifecycle | Implemented; see node.md |
-| Wallet | Secure key generation and encrypted key files | Planned |
+| Wallet | OS-random Ed25519 keys, encrypted files, offline signing and CLI HTTP submission | Experimental implementation |
 | P2P | libp2p bounded pull exchange, reconnect, fork sync, three-process test | Implemented for localhost; see network.md |
 | HTTP API | Loopback Axum REST, signed transfers and reorg-aware queries | Implemented |
 | Explorer | Next.js node status, block history, account/transaction lookup and offline states | Local implementation |

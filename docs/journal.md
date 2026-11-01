@@ -74,3 +74,13 @@ block pagination, block/transaction/account search and explicit offline states.
 Four adapter tests, TypeScript and production build passed. Browser verification
 followed block 1 to its signed transfer and recipient balance 100, checked mobile
 layout and node shutdown. Added separate website CI. Rust protocol is unchanged.
+
+## 2026-11-01 — encrypted CLI wallet
+
+Added independent rubik-wallet crate: OS-random Ed25519 seeds, fixed Argon2id
+parameters and XChaCha20-Poly1305 authenticated encryption binding version/address.
+TTY-only passwords, zeroizing secret buffers, exclusive file creation, offline
+signing and bounded non-retrying HTTP submission/status/balance commands.
+Tests cover corrupted envelopes, wrong passwords, immutable destinations,
+exact integers, incorrect chain/receipt replies and real CLI submission through
+mining and restart. Website files are owned by another agent and were not changed.

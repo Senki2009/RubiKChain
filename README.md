@@ -74,7 +74,7 @@ or overwriting it. Demo chain ID is now 2026103102.
 `crates/storage`: durable branch log and replay. `crates/node`: configurable local process and actor handle.
 `fuzz/`: parser fuzz targets, not yet run in a sustained campaign.
 
-Planned: secure wallet lifecycle, networking hardening,
+Planned: wallet recovery/password rotation, networking hardening,
 Docker Compose testnet and further explorer improvements. PoS and
 hybrid voting are not part of the current roadmap.
 
@@ -107,3 +107,10 @@ node 1, omit the already-submitted transfer file.
 The Next.js site in `explorer/` now reads real node status, blocks, transactions
 and accounts at `/explorer`. [Run it locally](explorer/README.md). Reads are
 on-demand, with explicit offline states and exact decimal-string chain values.
+
+## CLI wallet
+
+`cargo run --locked -p rubik-wallet -- create alice.rubik-wallet` creates an
+OS-random Ed25519 key in an encrypted file, with hidden terminal password input.
+Offline signing, inspect, send, balance and status commands are available.
+[Wallet instructions and limitations](docs/wallet.md). Experimental, not audited.

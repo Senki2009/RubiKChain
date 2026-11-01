@@ -138,3 +138,15 @@ The existing three-process P2P integration also passed. The previous P2P commit
 5351113 passed GitHub CI on Linux and Windows. HTTP tests currently establish
 local correctness; idle-connection floods, sustained HTTP load and the actual
 explorer/browser integration remain untested. No node is left running by tests.
+
+## Wallet verification — 2026-11-01
+
+The workspace suite passed after wallet integration (52 existing tests plus five
+initial wallet tests). Final wallet-only rerun passed all six tests after adding
+wrong-chain/receipt and bounded-response cases and explicitly disabling HTTP retries.
+Final workspace Clippy with warnings denied and formatting passed. Total current
+test coverage: 58 tests. The live test uses an encrypted random wallet, signed
+HTTP file and actual rubik-wallet subprocesses against a running node, then mines
+and restarts before checking confirmation again. Unix 0600 is asserted on Unix CI.
+Password TTY echo suppression and Windows directory ACLs were not UI-automated;
+zeroization is not a memory-forensics guarantee. No production wallet was created.

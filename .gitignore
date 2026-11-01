@@ -6,6 +6,7 @@
 /explorer/.next/
 .env
 *.key
+*.rubik-wallet
 /fuzz/target/
 /fuzz/artifacts/
 /fuzz/corpus/
