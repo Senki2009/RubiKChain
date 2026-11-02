@@ -1,4 +1,5 @@
-//! Explicitly insecure deterministic keys for a reproducible LOCAL demo only.
+//! Node CLI. Demo commands use public fixture keys; init-node takes an explicit spec.
+mod deployment;
 use ed25519_dalek::SigningKey;
 use rubik_core::{Block, Genesis, Transaction};
 use rubik_storage::ChainStore;
@@ -10,6 +11,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .with_writer(std::io::stderr)
         .init();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "init-node") && args.len() == 3 {
+        return deployment::init(&args[1], &args[2]);
+    }
+    if args.first().is_some_and(|s| s == "check-config") && args.len() == 2 {
+        return deployment::check(&args[1]);
+    }
     if args.first().is_some_and(|s| s == "init-testnet") && args.len() == 2 {
         return init_testnet(&args[1]);
     }
@@ -20,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         return run(&args[1], &args[2..]).await;
     }
     if args.len() != 2 || args[0] != "demo" {
-        return Err("usage: rubik-node demo <database.redb> | init-demo <config.json> | init-testnet <new-directory> | run <config.json> [signed-transfer.json ...]".into());
+        return Err("usage: rubik-node demo <database.redb> | init-demo <config.json> | init-testnet <new-directory> | init-node <spec.json> <new-directory> | check-config <config.json> | run <config.json> [signed-transfer.json ...]".into());
     }
     let alice = SigningKey::from_bytes(&[1; 32]);
     let bob = SigningKey::from_bytes(&[2; 32]).verifying_key().to_bytes();

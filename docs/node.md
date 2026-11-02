@@ -1,5 +1,8 @@
 # RubiKChain: локальный узел и mempool
 
+Для конфигураций операторов доступны `init-node <spec.json> <new-directory>` и
+`check-config <config.json>`: [подготовка сети из нескольких машин](testnet-operations.md).
+
 Это работающий процесс с необязательным P2P через libp2p; локальный HTTP включается полем `api`.
 [Сеть из трёх узлов и ограничения](network.md). Интерфейс Rust
 `rubik_node::Handle` также используется интеграционными тестами.

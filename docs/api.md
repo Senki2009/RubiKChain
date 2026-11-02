@@ -2,6 +2,11 @@
 
 ## CLI
 
+`rubik-node init-node <spec.json> <new-directory>` creates an operator config and
+public genesis manifest without starting a node or loading wallet keys.
+`rubik-node check-config <config.json>` validates and prints a public summary
+without opening the database or network. See [operator setup](testnet-operations.md).
+
 `rubik-node demo <database.redb>` creates/opens the v1 test chain, replays all
 branches, signs one fixture transfer, mines at difficulty 8 with at most 1,000,000
 attempts, appends the block and prints height, ID, work, nonce and balances.

@@ -104,6 +104,11 @@ node 1, omit the already-submitted transfer file.
 
 ## Local explorer
 
+For operator-specific configurations, use `rubik-node init-node <spec.json>
+<new-directory>` and `rubik-node check-config <config.json>`.
+[Multi-machine testnet preparation](docs/testnet-operations.md) documents genesis
+agreement, peer addresses and operational limits. This does not launch a public network.
+
 The Next.js site in `explorer/` now reads real node status, blocks, transactions
 and accounts at `/explorer`. [Run it locally](explorer/README.md). Reads are
 on-demand, with explicit offline states and exact decimal-string chain values.

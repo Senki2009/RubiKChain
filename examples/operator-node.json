@@ -1,0 +1,10 @@
+{
+  "chain_id": "2026110201",
+  "difficulty_bits": 8,
+  "allocations": [],
+  "miner": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+  "mining": false,
+  "listen": "/ip4/127.0.0.1/tcp/41011",
+  "bootstrap": [],
+  "api_listen": "127.0.0.1:42011"
+}
