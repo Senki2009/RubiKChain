@@ -1,5 +1,27 @@
 # RubikScan
 
+## Mining monitoring panel
+
+Open `/mining` for read-only RubikChain Mining. It uses the same server-side
+`RUBIK_NODE_URL` as RubikScan and never sends management requests. Set
+`RUBIK_MINING_MODE=demo` to develop without a node; the permanent **Demo Mode**
+notice identifies synthetic fixtures. Set `RUBIK_EXPLORER_MODE=demo` as well to
+inspect the same fixtures through RubikScan links. Neither mode falls back to demo
+on connection failure. Restart Next.js after changing environment variables.
+
+Optionally set `RUBIK_MINER_ADDRESS` to a public address, or enter one in the panel.
+This is an observation filter, not proof of address ownership. Block pages contain
+at most ten records; matches are restricted to the loaded page. All-time miner
+counts, block timestamps and node version are unavailable in the current API.
+Polling runs every 12 seconds while the tab is active, with pause and manual
+refresh. Historical pages do not auto-refresh. Failed reads retain the previous
+successful data with an explicit stale notice. The observation log lasts for the
+current page session. Light/dark theme is saved locally; addresses are not saved.
+
+See [MINING_DASHBOARD_API.md](../MINING_DASHBOARD_API.md) for the implemented
+contract, limitations and future backend requirements. Mining browser tests run
+with `npx playwright test --config playwright.mining.config.ts`.
+
 A read-only RubikChain block explorer and the existing RubikChain landing page.
 Next.js App Router, strict TypeScript, Tailwind CSS, TanStack Query/Table, Recharts,
 Lucide and Zod. The Rust node implements fixed-difficulty SHA-256 Proof-of-Work,
@@ -15,6 +37,13 @@ With Rust and Node.js installed, run from `explorer/`:
 npm ci
 npm run local
 ```
+
+The same launcher also serves `/mining`, forces `RUBIK_MINING_MODE=live`, and
+defaults its public observation address to node 2's miner. An explicit
+`RUBIK_MINER_ADDRESS` from the launcher environment takes precedence. This is a
+public address filter, not ownership verification or a mining control. The live
+check compares the panel's genesis and a block against the node and verifies
+pagination, invalid input, and rejection of POST requests.
 
 This builds the Rust node and production website, starts three local PoW nodes
 and RubikScan at http://localhost:3000/explorer, and verifies real blocks,

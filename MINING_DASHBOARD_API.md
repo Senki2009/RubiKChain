@@ -1,0 +1,89 @@
+# RubikChain Mining Dashboard API
+
+Implemented at `/mining` in `explorer/`. Source of truth: `docs/api.md`,
+`docs/mining-panel-contract.md` and existing `explorer/src/lib/node-api.ts`.
+No Rust files or existing explorer routes are changed.
+
+## Configuration and data flow
+
+Browser → same-origin `GET /api/mining` → configured Rust node. Only the server
+reads `RUBIK_NODE_URL` (default `http://127.0.0.1:42001`). The destination cannot
+be supplied through browser input. Credentials, query strings, URL fragments,
+non-root paths and non-HTTP origins are rejected by the shared adapter. Redirects
+are rejected, reads time out after 4 seconds, and responses are capped at 2 MiB.
+Node URLs and upstream error details are not exposed to the browser.
+
+`RUBIK_MINING_MODE=live` is the default. `demo` explicitly selects the separate
+`mining-demo.ts` adapter and a permanent Demo Mode banner, including during errors.
+It shares RubikScan fixtures, never falls back from live to demo, and does not
+generate simulated realtime events. Set `RUBIK_EXPLORER_MODE=demo` too for linked
+fixture details; in live mode both panels read the same node. Optional
+`RUBIK_MINER_ADDRESS` supplies a public observation address only.
+
+## Implemented read-only resources
+
+| Browser request | Existing node request | Result |
+| --- | --- | --- |
+| `/api/mining?resource=status` | `/v1/status` | Validated status |
+| `/api/mining?resource=blocks` | `/v1/blocks?limit=10` | Latest canonical page |
+| `/api/mining?resource=blocks&before=H` | `/v1/blocks?limit=10&before=H` | Earlier canonical page, exclusive cursor |
+
+Only GET is exported; mutations receive 405. Invalid resource/cursor receives
+400, failed/invalid upstream reads 503/502. Errors contain a safe `message`;
+successful responses are `{mode: "live" | "demo", data: ...}`. All responses use
+`Cache-Control: no-store`. Zod and shared semantic parsers validate responses
+on the server and browser. Invalid JSON/schema data is an error, never telemetry.
+
+Status uses decimal-string `chain_id`, `height`, `chainwork`, and 64-hex `tip`,
+`genesis`, `state_root`; numeric bounded `difficulty_bits`, `peers`, `pending`.
+Block pages use `items`, nullable `next_before`, `tip`, `tip_height`.
+Items contain `height`, `id`, `miner`, `transaction_count`, parent and commitments.
+Heights/counts remain decimal strings; BigInt handles comparisons and formatting.
+No JavaScript Number conversion of u64 heights/work is used.
+
+## Observation semantics
+
+- Polling: 12 seconds, paused in background tabs, manually pausable/retryable.
+- Status and block reads are independent; they are not an atomic combined snapshot.
+- A failed query retains its own last success and marks it stale. Last successful
+  status read is shown as a local wall-clock time; it is not block time or node uptime.
+- Older block pages are read on demand, at most ten records per request. Their
+  observed height is shown. Sorting and address matches cover that page only.
+  No whole-chain client scan or global miner count is inferred.
+- Pages are not pinned between requests. Use Latest after a reorganization to
+  restart. Links by hash inspect the exact observed record, which may have left
+  the canonical chain; confirmations are not finality.
+- Session events describe observed connection loss/restoration, first successful
+  read, network changes and tip/height changes. A height jump is not a count of
+  newly mined blocks. No events are seeded from fictional history.
+- Timestamp, node version and all-time miner blocks show **Not available**.
+  Summary responses do not supply per-record status; no status column is invented.
+- Addresses are public filters. There are no wallets, keys, signatures, rewards,
+  earnings, hashrate, mining switches or management requests in this panel.
+
+## Future backend capabilities (proposals, not existing endpoints)
+
+A global found-block table requires a bounded, server-indexed miner history
+resource with an exact canonical total, address, block records, explicit ordering,
+opaque snapshot-bound cursor, next cursor and reorganization invalidation semantics.
+The current account transaction index excludes miner fee credits and cannot serve
+as mining history. Do not derive earnings from account balance.
+
+Timestamps require a backend-defined timestamp field and documented units/source;
+the current protocol does not expose one. Node version requires a documented
+status field. These capabilities must be agreed with the Rust owner before adding
+routes or presenting them as implemented.
+
+`readMining` and TanStack Query isolate transport from presentation. A future
+authenticated SSE/WebSocket observer can validate events and invalidate these
+queries, retaining polling as a negotiated fallback. No streaming endpoint or
+fictional realtime is implemented. Mining controls require a separately reviewed,
+authenticated backend and are outside this read-only API.
+
+## Local verification
+
+From `explorer/`: `npm run typecheck`, `npm test`, `npm run build`, then
+`npx playwright test --config playwright.mining.config.ts`. Tests cover parsing
+above JavaScript's safe integer range, address/page filtering, server pagination,
+malformed responses, initial failure, stale retention/recovery, empty/loading
+states, pause, clipboard, theme, accessibility and responsive layout.

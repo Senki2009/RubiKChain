@@ -12,7 +12,7 @@ const data = resolve(root, 'target/rubikscan-local');
 const checking = process.argv.includes('--check');
 const skipBuild = process.argv.includes('--skip-build');
 if (process.argv.slice(2).some(arg => !['--check', '--skip-build'].includes(arg))) throw Error('Unknown argument');
-const env = { ...process.env, RUBIK_EXPLORER_MODE: 'live', RUBIK_NODE_URL: 'http://127.0.0.1:42001' };
+const env = { ...process.env, RUBIK_EXPLORER_MODE: 'live', RUBIK_MINING_MODE: 'live', RUBIK_NODE_URL: 'http://127.0.0.1:42001' };
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
 env[pathKey] = [resolve(process.env.USERPROFILE ?? process.env.HOME ?? root, '.cargo/bin'), resolve(root, 'tools/winlibs/mingw64/bin'), env[pathKey]].join(delimiter);
 const binary = resolve(root, `target/debug/rubik-node${process.platform === 'win32' ? '.exe' : ''}`);
@@ -79,6 +79,8 @@ try {
   mkdirSync(resolve(root, 'target'), { recursive: true });
   if (!existsSync(data)) await launch(binary, ['init-testnet', data], root).done;
   const fixture = JSON.parse(readFileSync(resolve(data, 'transfer-http.json'), 'utf8'));
+  const minerConfig = JSON.parse(readFileSync(resolve(data, 'node2.json'), 'utf8'));
+  env.RUBIK_MINER_ADDRESS ||= Buffer.from(minerConfig.miner).toString('hex');
   console.log(`Public local testnet keys and test coins only. Persistent data: ${data}`);
   for (let i = 1; i <= 3; i++) launch(binary, ['run', resolve(data, `node${i}.json`)], root, `node${i}.log`);
   const statuses = [];
@@ -92,6 +94,24 @@ try {
   await until(() => read('status'), 'live explorer');
   const status = await read('status');
   assert.equal(status.genesis, statuses[0].genesis);
+  const miningStatus = await json('http://127.0.0.1:3000/api/mining?resource=status');
+  assert.equal(miningStatus.mode, 'live');
+  assert.equal(miningStatus.data.genesis, status.genesis);
+  assert.equal(miningStatus.data.chain_id, status.chain_id);
+  const miningPage = await json('http://127.0.0.1:3000/api/mining?resource=blocks');
+  assert.equal(miningPage.mode, 'live');
+  assert.ok(miningPage.data.items.length > 0);
+  const observed = await read('block', miningPage.data.items[0].id);
+  assert.equal(observed.miner, miningPage.data.items[0].miner);
+  assert.equal(observed.height, miningPage.data.items[0].height);
+  if (miningPage.data.next_before) {
+    const older = await json(`http://127.0.0.1:3000/api/mining?resource=blocks&before=${miningPage.data.next_before}`);
+    assert.equal(older.mode, 'live');
+    assert.ok(older.data.items.every(item => BigInt(item.height) < BigInt(miningPage.data.next_before)));
+  }
+  assert.equal((await fetch('http://127.0.0.1:3000/api/mining?resource=blocks&before=invalid')).status, 400);
+  assert.equal((await fetch('http://127.0.0.1:3000/api/mining?resource=status', { method: 'POST' })).status, 405);
+  assert.equal((await fetch('http://127.0.0.1:3000/mining')).status, 200);
   assert.equal((await read('address', fixture.recipient)).balance, '100');
   const page = await read('blocks');
   assert.ok(page.items.length > 0);
@@ -131,6 +151,6 @@ try {
   assert.equal(pool.items.some(item => item.id === id), false);
   assert.ok(pool.total >= pool.items.length);
   assert.ok((await read('block', tx.block)).transactions.some(item => item.id === id));
-  console.log(`LIVE CHECK PASSED: node, blocks, transaction ${id}, address.\nRubikScan: http://localhost:3000/explorer\nCtrl+C stops this stack; databases are preserved.`);
+  console.log(`LIVE CHECK PASSED: node, blocks, transaction ${id}, address, mining panel.\nRubikScan: http://localhost:3000/explorer\nMining: http://localhost:3000/mining\nCtrl+C stops this stack; databases are preserved.`);
   if (checking) stop();
 } catch (error) { console.error(error); stop(1); }
