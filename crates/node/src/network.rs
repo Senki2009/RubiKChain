@@ -22,6 +22,8 @@ const BLOCK_BUDGET: usize = 1024 * 1024;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NetworkConfig {
+    #[serde(default)]
+    pub identity_file: Option<String>,
     pub listen: String,
     pub bootstrap: Vec<String>,
     pub mdns: bool,
@@ -31,6 +33,10 @@ pub struct NetworkConfig {
 impl NetworkConfig {
     pub fn validate(&self) -> Result<(), String> {
         if !(100..=60_000).contains(&self.sync_ms)
+            || self
+                .identity_file
+                .as_ref()
+                .is_some_and(|path| path.is_empty())
             || !(1..=32).contains(&self.max_peers)
             || self.bootstrap.len() > 32
         {
@@ -97,7 +103,7 @@ pub(crate) struct Network {
 impl Network {
     pub(crate) fn new(config: &NetworkConfig, genesis: &Genesis) -> Result<Self, String> {
         config.validate()?;
-        let key = libp2p::identity::Keypair::generate_ed25519();
+        let key = crate::identity::load_or_create(config.identity_file.as_deref())?;
         let peer_id = PeerId::from(key.public());
         let codec = request_response::json::codec::Codec::<Request, Response>::default()
             .set_request_size_maximum(32 * 1024)

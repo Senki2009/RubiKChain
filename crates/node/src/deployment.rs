@@ -91,6 +91,7 @@ pub fn init(spec_path: &str, directory: &str) -> Result<()> {
         stop_after_blocks: None,
         run_for_ms: None,
         network: Some(NetworkConfig {
+            identity_file: Some("p2p-identity.key".into()),
             listen: spec.listen,
             bootstrap: spec.bootstrap,
             mdns: false,

@@ -28,6 +28,7 @@ fn config(dir: &std::path::Path, name: &str, seeds: Vec<String>) -> Config {
         stop_after_blocks: None,
         run_for_ms: None,
         network: Some(NetworkConfig {
+            identity_file: None,
             listen: "/ip4/127.0.0.1/tcp/0".into(),
             bootstrap: seeds,
             mdns: false,

@@ -62,6 +62,7 @@ fn three_processes_exchange_mine_and_sync_a_late_observer() {
                 5_000
             }),
             network: Some(NetworkConfig {
+                identity_file: None,
                 listen: format!("/ip4/127.0.0.1/tcp/{}", if i == 0 { seed_port } else { 0 }),
                 bootstrap: if i == 0 {
                     vec![]

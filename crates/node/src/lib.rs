@@ -10,6 +10,7 @@ use tokio::{
 
 type Reply<T> = oneshot::Sender<Result<T, String>>;
 pub mod api;
+mod identity;
 pub mod network;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -196,8 +197,22 @@ impl Node {
     }
 }
 
-pub fn start(config: Config) -> Result<(Handle, JoinHandle<Result<Status, String>>), String> {
+pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, String>>), String> {
     config.validate()?;
+    if let Some(path) = config
+        .network
+        .as_mut()
+        .and_then(|net| net.identity_file.as_mut())
+    {
+        if std::path::Path::new(path).is_relative() {
+            *path = std::path::Path::new(&config.database)
+                .parent()
+                .unwrap_or(std::path::Path::new("."))
+                .join(&*path)
+                .to_string_lossy()
+                .into_owned();
+        }
+    }
     let store = ChainStore::open(&config.database, &config.genesis).map_err(|e| e.to_string())?;
     let mut node = Node {
         store,

@@ -87,7 +87,8 @@ async fn generated_nodes_sync_with_identical_genesis() {
     let dir = tempfile::tempdir().unwrap();
     let config = generate(dir.path(), "seed", &spec());
     let genesis = config.genesis.ledger().unwrap().tip;
-    let (seed, seed_task) = rubik_node::start(config).unwrap();
+    let (seed, seed_task) = rubik_node::start(config.clone()).unwrap();
+    let peer_id = seed.status().await.unwrap().peer_id.unwrap();
     let address = tokio::time::timeout(std::time::Duration::from_secs(10), async {
         loop {
             if let Some(address) = seed.status().await.unwrap().listen_addresses.first() {
@@ -126,4 +127,11 @@ async fn generated_nodes_sync_with_identical_genesis() {
     seed.shutdown().await.unwrap();
     observer_task.await.unwrap().unwrap();
     seed_task.await.unwrap().unwrap();
+    let (restarted, task) = rubik_node::start(config).unwrap();
+    assert_eq!(
+        restarted.status().await.unwrap().peer_id.as_deref(),
+        Some(peer_id.as_str())
+    );
+    restarted.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
 }

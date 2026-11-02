@@ -187,6 +187,7 @@ fn init_testnet(directory: &str) -> Result<(), Box<dyn std::error::Error + Send 
             ],
         });
         config.network = Some(rubik_node::network::NetworkConfig {
+            identity_file: Some(format!("node{}-p2p.key", index + 1)),
             listen: format!("/ip4/127.0.0.1/tcp/{}", 41001 + index),
             bootstrap: if index == 0 {
                 vec![]
