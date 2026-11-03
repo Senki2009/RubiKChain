@@ -161,3 +161,12 @@ lifetime. `Handle::account(address)` reads the canonical account and
 `set_mining(bool)` pauses/resumes mining without closing network connections.
 Status adds state_root, verified peer count, listen_addresses, ephemeral peer_id
 and rejected_messages. [P2P protocol and limits](network.md).
+
+## Local mining operator API
+
+`GET /v1/mining` and `POST /v1/mining` are disabled unless the node process has
+`RUBIK_MINING_CONTROL_TOKEN` (64 hexadecimal characters). Both require a Bearer
+capability; do not send this secret to a browser. See
+[operator contract](../MINING_DASHBOARD_API.md#local-operator-extension) for the
+bounded settings and response. Updates are atomic actor operations, process-local,
+and never change consensus difficulty or emission. Mining stop preserves sync.

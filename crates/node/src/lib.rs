@@ -81,6 +81,8 @@ enum Command {
     Status(Reply<Status>),
     Account(Address, Reply<Option<rubik_core::Account>>),
     Mining(bool, Reply<()>),
+    MiningStatus(Reply<serde_json::Value>),
+    ConfigureMining(api::MiningInput, Reply<serde_json::Value>),
     Shutdown(Reply<()>),
 }
 
@@ -275,6 +277,30 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
                         mining = enabled;
                         node.candidate = None;
                         let _ = reply.send(Ok(()));
+                    }
+                    Some(Command::MiningStatus(reply)) => {
+                        let _ = reply.send(Ok(serde_json::json!({
+                            "enabled": mining, "miner": hex::encode(config.miner),
+                            "tick_ms": config.tick_ms, "hashes_per_tick": config.hashes_per_tick,
+                            "backend": "cpu"
+                        })));
+                    }
+                    Some(Command::ConfigureMining(input, reply)) => {
+                        if let Some(ms) = input.tick_ms {
+                            config.tick_ms = ms;
+                            tick = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_millis(ms), Duration::from_millis(ms));
+                            tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+                        }
+                        if let Some(hashes) = input.hashes_per_tick { config.hashes_per_tick = hashes; }
+                        if let Some(enabled) = input.enabled {
+                            mining = enabled;
+                            node.candidate = None;
+                        }
+                        let _ = reply.send(Ok(serde_json::json!({
+                            "enabled": mining, "miner": hex::encode(config.miner),
+                            "tick_ms": config.tick_ms, "hashes_per_tick": config.hashes_per_tick,
+                            "backend": "cpu"
+                        })));
                     }
                     Some(Command::Shutdown(reply)) => { let _ = reply.send(Ok(())); break; }
                     None => break,

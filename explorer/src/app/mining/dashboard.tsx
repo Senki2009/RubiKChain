@@ -32,6 +32,7 @@ import {
   POLL_MS,
 } from "@/lib/mining";
 import type { Status } from "@/lib/node-api";
+import { MiningControl } from "./control";
 
 const docs = "https://github.com/Senki2009/RubiKChain/blob/main/docs/api.md";
 type Props = { demo: boolean; initialAddress: string };
@@ -225,7 +226,7 @@ function Dashboard({ demo, initialAddress }: Props) {
                 </h1>
                 <p>Your node. Your observations. One clear view.</p>
               </div>
-              <span className="m-readonly">Read-only monitoring</span>
+              <span className="m-readonly">Local node operations</span>
             </div>
             <div className="m-connection">
               <div className="m-connection-label" role="status">
@@ -268,6 +269,7 @@ function Dashboard({ demo, initialAddress }: Props) {
                 </button>
               </div>
             </div>
+            <MiningControl demo={demo} />
             {failed && (
               <div className="m-error" role="alert">
                 <Unplug size={18} aria-hidden="true" />
@@ -677,7 +679,7 @@ function Dashboard({ demo, initialAddress }: Props) {
             {auto
               ? "Polling every 12 seconds while this tab is active"
               : "Automatic updates paused"}{" "}
-            · GET requests only
+            · Monitoring polls independently of mining control
           </span>
           <a href={docs}>
             API reference <ArrowUpRight size={13} aria-hidden="true" />

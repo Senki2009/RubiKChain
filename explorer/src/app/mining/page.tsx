@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "RubikChain Mining — Node monitoring",
   description:
-    "Read-only observations of a RubikChain node and canonical blocks.",
+    "Observe canonical blocks and control mining on a configured local RubikChain node.",
 };
 export default function MiningPage() {
   const demo = process.env.RUBIK_MINING_MODE === "demo";

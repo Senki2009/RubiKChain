@@ -151,3 +151,26 @@ cryptographic verification. Core changes require coordination with its owner.
 [Architecture](docs/architecture.md) · [Design direction](docs/design-direction.md)
 
 ![RubikScan desktop — synthetic demonstration data](docs/screenshots/desktop.png)
+
+### Local mining controls
+
+`npm run local` enables `/mining` start/stop and CPU workload settings for **node2 only**.
+It generates an ephemeral 256-bit server capability, starts all services on loopback,
+and supplies the capability only to server processes. The public address filter does
+not change the controlled miner. Node1 and node3 remain unaffected.
+
+The control API is disabled without `RUBIK_MINING_CONTROL_TOKEN` and in demo mode.
+For manual local setup, use the same 64-hex secret in the Rust and Next.js server
+environments, `RUBIK_MINING_NODE_URL` for the target loopback HTTP node and
+`RUBIK_CONTROL_ORIGIN=http://localhost:3000`. Never use a `NEXT_PUBLIC_` secret.
+Bind Next.js to loopback when enabling controls; this is not an authenticated public
+operator service. Host/Origin checks prevent browser cross-site requests, not access
+by arbitrary clients to a publicly exposed server. Do not deploy with this secret.
+
+Start/stop and settings are acknowledged by the node actor, apply to the running
+process, and revert to config on restart. CPU settings: 1–4096 hashes per interval,
+10–60000 ms interval. Presets only fill the form; Apply settings sends it.
+This budget is neither measured hashrate nor a CPU percentage. Stop keeps network
+sync running. A timeout means unknown outcome: check state before retrying.
+GPU mining and mining pools are not implemented. Current rewards are transaction
+fees only; empty blocks earn zero and there is no block subsidy.

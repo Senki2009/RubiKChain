@@ -5,6 +5,7 @@ import { dirname, resolve, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(app, '..');
@@ -13,6 +14,9 @@ const checking = process.argv.includes('--check');
 const skipBuild = process.argv.includes('--skip-build');
 if (process.argv.slice(2).some(arg => !['--check', '--skip-build'].includes(arg))) throw Error('Unknown argument');
 const env = { ...process.env, RUBIK_EXPLORER_MODE: 'live', RUBIK_MINING_MODE: 'live', RUBIK_NODE_URL: 'http://127.0.0.1:42001' };
+env.RUBIK_MINING_CONTROL_TOKEN = randomBytes(32).toString('hex');
+env.RUBIK_MINING_NODE_URL = 'http://127.0.0.1:42002';
+env.RUBIK_CONTROL_ORIGIN = 'http://localhost:3000';
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
 env[pathKey] = [resolve(process.env.USERPROFILE ?? process.env.HOME ?? root, '.cargo/bin'), resolve(root, 'tools/winlibs/mingw64/bin'), env[pathKey]].join(delimiter);
 const binary = resolve(root, `target/debug/rubik-node${process.platform === 'win32' ? '.exe' : ''}`);
@@ -112,6 +116,23 @@ try {
   assert.equal((await fetch('http://127.0.0.1:3000/api/mining?resource=blocks&before=invalid')).status, 400);
   assert.equal((await fetch('http://127.0.0.1:3000/api/mining?resource=status', { method: 'POST' })).status, 405);
   assert.equal((await fetch('http://127.0.0.1:3000/mining')).status, 200);
+  const controlUrl = 'http://localhost:3000/api/mining/control';
+  const control = await json(controlUrl);
+  assert.equal(control.miner, Buffer.from(minerConfig.miner).toString('hex'));
+  assert.equal((await fetch('http://127.0.0.1:42002/v1/mining')).status, 401);
+  assert.equal((await fetch(controlUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://example.invalid' }, body: '{"enabled":false}' })).status, 403);
+  for (const enabled of [false, false, true]) {
+    const response = await json(controlUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' }, body: JSON.stringify({ enabled }) });
+    assert.equal(response.enabled, enabled);
+    assert.equal((await json(controlUrl)).enabled, enabled);
+  }
+  const controlHeaders = { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' };
+  assert.equal((await fetch(controlUrl, { method: 'POST', headers: controlHeaders, body: '{"enabled":false,"tick_ms":0}' })).status, 400);
+  assert.equal((await json(controlUrl)).enabled, true);
+  const configured = await json(controlUrl, { method: 'POST', headers: controlHeaders, body: '{"tick_ms":250,"hashes_per_tick":512}' });
+  assert.equal(configured.tick_ms, 250);
+  assert.equal(configured.hashes_per_tick, 512);
+  await json(controlUrl, { method: 'POST', headers: controlHeaders, body: JSON.stringify({ tick_ms: control.tick_ms, hashes_per_tick: control.hashes_per_tick, enabled: control.enabled }) });
   assert.equal((await read('address', fixture.recipient)).balance, '100');
   const page = await read('blocks');
   assert.ok(page.items.length > 0);

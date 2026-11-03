@@ -2,7 +2,7 @@
 use crate::{Command, Handle, Node};
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, Request, State},
-    http::{header, HeaderValue, Method, StatusCode},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
@@ -80,6 +80,7 @@ impl Server {
 }
 #[derive(Clone)]
 struct App {
+    control_token: Option<String>,
     handle: Handle,
     chain_id: u64,
     difficulty: u8,
@@ -114,8 +115,31 @@ pub async fn start(
     config: ApiConfig,
     genesis: &rubik_core::Genesis,
 ) -> Result<Server, String> {
+    start_with_control(
+        handle,
+        config,
+        genesis,
+        std::env::var("RUBIK_MINING_CONTROL_TOKEN").ok(),
+    )
+    .await
+}
+
+/// Explicit server-only capability; absent by default. Never expose it to browsers.
+pub async fn start_with_control(
+    handle: Handle,
+    config: ApiConfig,
+    genesis: &rubik_core::Genesis,
+    control_token: Option<String>,
+) -> Result<Server, String> {
     config.validate()?;
+    if control_token
+        .as_ref()
+        .is_some_and(|t| t.len() != 64 || !t.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err("mining control token must contain 64 hexadecimal characters".into());
+    }
     let app = App {
+        control_token,
         handle,
         chain_id: genesis.chain_id,
         difficulty: genesis.difficulty_bits,
@@ -134,6 +158,7 @@ pub async fn start(
         .allow_headers([header::CONTENT_TYPE]);
     let router = Router::new()
         .route("/v1/status", get(status))
+        .route("/v1/mining", get(mining_status).post(mining_control))
         .route("/v1/mempool", get(mempool))
         .route("/v1/blocks", get(blocks))
         .route("/v1/blocks/{id}", get(block))
@@ -163,6 +188,69 @@ pub async fn start(
         stop: Some(stop),
         task,
     })
+}
+fn authorize_control(app: &App, headers: &HeaderMap) -> Result<(), ApiError> {
+    let Some(token) = &app.control_token else {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "mining control disabled".into(),
+        ));
+    };
+    let expected = format!("Bearer {token}");
+    let supplied = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if supplied.len() != expected.len()
+        || supplied
+            .bytes()
+            .zip(expected.bytes())
+            .fold(0u8, |diff, (a, b)| diff | (a ^ b))
+            != 0
+    {
+        return Err(ApiError(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized mining control".into(),
+        ));
+    }
+    Ok(())
+}
+async fn mining_status(State(app): State<App>, headers: HeaderMap) -> ApiResult {
+    authorize_control(&app, &headers)?;
+    app.handle
+        .request(Command::MiningStatus)
+        .await
+        .map(Json)
+        .map_err(unavailable)
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MiningInput {
+    pub enabled: Option<bool>,
+    pub tick_ms: Option<u64>,
+    pub hashes_per_tick: Option<u64>,
+}
+async fn mining_control(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<MiningInput>,
+) -> ApiResult {
+    authorize_control(&app, &headers)?;
+    if (input.enabled.is_none() && input.tick_ms.is_none() && input.hashes_per_tick.is_none())
+        || input.tick_ms.is_some_and(|ms| !(10..=60_000).contains(&ms))
+        || input
+            .hashes_per_tick
+            .is_some_and(|n| !(1..=4096).contains(&n))
+    {
+        return Err(bad(
+            "expected enabled, tick_ms (10..60000), or hashes_per_tick (1..4096)",
+        ));
+    }
+    app.handle
+        .request(|reply| Command::ConfigureMining(input, reply))
+        .await
+        .map(Json)
+        .map_err(unavailable)
 }
 async fn limits(State(app): State<App>, request: Request, next: Next) -> Response {
     if let Some(origin) = request.headers().get(header::ORIGIN) {

@@ -87,3 +87,18 @@ From `explorer/`: `npm run typecheck`, `npm test`, `npm run build`, then
 above JavaScript's safe integer range, address/page filtering, server pagination,
 malformed responses, initial failure, stale retention/recovery, empty/loading
 states, pause, clipboard, theme, accessibility and responsive layout.
+
+## Local operator extension
+
+The panel now optionally controls **one** local node via `GET/POST /api/mining/control`.
+All original `/api/mining?resource=...` monitoring reads remain read-only.
+The operator route is disabled in demo and without a server capability. See
+`explorer/README.md` for loopback-only deployment and configuration.
+
+Rust `GET /v1/mining` requires `Authorization: Bearer <64-hex-token>` and returns
+`{enabled, miner, backend:"cpu", tick_ms, hashes_per_tick}`. POST accepts a nonempty
+subset of `enabled` (boolean), `tick_ms` (integer 10–60000), `hashes_per_tick`
+(integer 1–4096). Unknown fields are rejected. A validated update is applied in
+one actor command and returns the acknowledged full state. Configuration is
+runtime-only. No GPU, pool, reward emission, payout-address changes or remote
+process execution is implied. Repeated desired-state commands are idempotent.

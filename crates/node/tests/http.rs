@@ -678,3 +678,129 @@ fn cli_api_stops_with_node_and_reports_bind_failure() {
         .status
         .success());
 }
+
+#[tokio::test]
+async fn mining_control_requires_capability_and_stops_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(dir.path());
+    let (handle, task) = rubik_node::start(cfg.clone()).unwrap();
+    let token = "ab".repeat(32);
+    let server = api::start_with_control(
+        handle.clone(),
+        api_config(),
+        &cfg.genesis,
+        Some(token.clone()),
+    )
+    .await
+    .unwrap();
+    let url = format!("http://{}/v1/mining", server.address);
+    let client = reqwest::Client::new();
+    assert_eq!(client.get(&url).send().await.unwrap().status(), 401);
+    assert_eq!(
+        client
+            .post(&url)
+            .bearer_auth("wrong")
+            .json(&json!({"enabled":true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert_eq!(
+        client
+            .post(&url)
+            .bearer_auth(&token)
+            .json(&json!({"enabled":"true"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        422
+    );
+    assert_eq!(handle.status().await.unwrap().height, 0);
+    for invalid in [
+        json!({}),
+        json!({"tick_ms":9}),
+        json!({"hashes_per_tick":4097}),
+        json!({"enabled":true,"tick_ms":0}),
+    ] {
+        assert_eq!(
+            client
+                .post(&url)
+                .bearer_auth(&token)
+                .json(&invalid)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
+    }
+    let settings: Value = client
+        .post(&url)
+        .bearer_auth(&token)
+        .json(&json!({"tick_ms":20,"hashes_per_tick":128}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(settings["tick_ms"], 20);
+    assert_eq!(settings["hashes_per_tick"], 128);
+    assert_eq!(settings["enabled"], false);
+    let start: Value = client
+        .post(&url)
+        .bearer_auth(&token)
+        .json(&json!({"enabled":true}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(start["enabled"], true);
+    timeout(Duration::from_secs(5), async {
+        while handle.status().await.unwrap().height == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let stop: Value = client
+            .post(&url)
+            .bearer_auth(&token)
+            .json(&json!({"enabled":false}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(stop["enabled"], false);
+        assert_eq!(stop["miner"], hex::encode(cfg.miner));
+    }
+    let height = handle.status().await.unwrap().height;
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(handle.status().await.unwrap().height, height);
+    server.shutdown().await.unwrap();
+    let disabled = api::start_with_control(handle.clone(), api_config(), &cfg.genesis, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        client
+            .post(format!("http://{}/v1/mining", disabled.address))
+            .bearer_auth(&token)
+            .json(&json!({"enabled":true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    disabled.shutdown().await.unwrap();
+    handle.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+}
