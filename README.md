@@ -1,128 +1,130 @@
 # RubiKChain
 
-[Документация на русском](README.ru.md)
+**A Rust Layer-1 blockchain with SHA-256 Proof-of-Work, a native RubikCoin testnet policy, and local operator tools.**
 
-An original educational Layer-1 blockchain project in Rust. **Current protocol:
-v1, SHA-256 Proof-of-Work with fixed genesis difficulty.** Experimental and
-unsuitable for real-value assets. Supports an experimental multi-node localhost network.
+[![Rust CI](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml)
+[![Explorer CI](https://github.com/Senki2009/RubiKChain/actions/workflows/explorer.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/explorer.yml)
 
-## Implemented
+[Русский](README.ru.md) · [Quick start](#quick-start) · [RubikCoin](#rubikcoin) · [Roadmap](#roadmap) · [API](docs/api.md)
 
-* Ed25519 signed transfers, balances, fees, nonces, checked arithmetic and replay protection.
-* Canonical binary hash/signing formats, Merkle commitments and atomic execution.
-* Bounded CPU mining, exact target validation and cumulative-work fork choice.
-* Deterministic equal-work ties (smaller tip hash), branch validation and state reorganization.
-* redb persistence of all accepted branches, atomic tip updates and verified restart replay.
-* Bounded nonce-aware mempool, fee ordering and reorg transaction recovery.
-* Configurable Tokio node with bounded command queue, chunked mining and graceful shutdown.
-* libp2p TCP/Noise/Yamux peer exchange, bounded block sync and reconnect recovery.
-* Loopback HTTP API for status, blocks, accounts and signed transfers with reorg-aware lookup.
-* Local CLI demos, JSON logs, property/integration tests and Linux/Windows CI configuration.
+> **Experimental testnet software.** This is an educational implementation, not a launched mainnet or an audited system for real-value assets. Local fixtures use publicly known keys and test balances.
 
-Miners receive transaction fees only; no subsidy, inflation, timestamps or
-retargeting in v1. Transactions are signed; blocks are authorized by work, not by
-a designated key. Low test difficulty offers no real economic security or finality.
+## What works today
 
-## Run
+| Component | Implemented |
+| --- | --- |
+| Consensus | Bounded CPU mining, exact PoW targets, cumulative-work fork choice, deterministic ties and reorganization |
+| Transactions | Ed25519 signatures, nonces, fees, checked integer arithmetic and atomic execution |
+| State & storage | Merkle commitments, redb branch persistence and verified replay after restart |
+| Network | libp2p TCP/Noise/Yamux, bounded block synchronization, peer recovery and persistent peer identity |
+| RubikCoin | Optional genesis policy with subsidy, halvings, maturity and a supply cap |
+| RubikScan | Live blocks, transactions, accounts, search, paginated transfer history and mempool inspection |
+| Mining panel | Start/stop one local miner, CPU workload presets and bounded manual settings |
+| CLI wallet | Encrypted key files, offline signing, submission and balance queries |
 
-Install stable Rust and a platform linker. Windows supports MSVC Build Tools
-or a compatible MinGW-w64 compiler with the Rust GNU target.
+Difficulty is currently fixed in genesis. There are **no block timestamps, automatic difficulty adjustment, GPU backend or mining pools**. PoS and hybrid voting are outside the current roadmap.
+
+## Quick start
+
+Requirements: stable Rust with a platform linker; Node.js **22.18+** and npm for the website. Windows supports MSVC Build Tools or a compatible MinGW-w64 toolchain.
+
+### Website and three local nodes
+
+From the repository root:
 
 ```sh
+cd explorer
+npm ci
+npm run local
+```
+
+The launcher builds the node and website, starts three loopback nodes, and checks the live API.
+
+| Page | Purpose |
+| --- | --- |
+| [RubikScan](http://localhost:3000/explorer) | Blocks, transfers, addresses and mempool |
+| [Mining](http://localhost:3000/mining) | Observe the network and control node 2 |
+
+Ports `3000`, `41001–41003` and `42001–42003` must be free. Ctrl+C stops the stack; data remains in `target/rubikscan-local/`. Controls use a temporary server-side secret and are intended only for a loopback-bound application. CPU settings last until node restart. [Website and operator instructions →](explorer/README.md)
+
+**This launcher uses the legacy fees-only fixture network.** It does not activate RubikCoin issuance or migrate existing balances.
+
+### RubikCoin testnet node
+
+Use a **new output directory** from the repository root:
+
+```sh
+cargo run --locked -p rubik-node -- init-node examples/rubikcoin-testnet.json target/rubikcoin-testnet
+cargo run --locked -p rubik-node -- check-config target/rubikcoin-testnet/node.json
+cargo run --locked -p rubik-node -- run target/rubikcoin-testnet/node.json
+```
+
+The example mines with a public test identity, uses chain ID `2026110301`, and binds P2P/API to loopback ports `41021`/`42021`. Issuance is available at `GET http://127.0.0.1:42021/v1/monetary`. Ctrl+C stops the node. This is a separate chain, not the three-node launcher above.
+
+[Exact policy, configuration and compatibility →](docs/rubikcoin.md)
+
+## RubikCoin
+
+RubikCoin is the native coin under the opt-in `rubik_coin_v1` genesis policy. Amounts are integer atomic units throughout consensus.
+
+| Parameter | Rule |
+| --- | --- |
+| Supply cap | **42,000,000 RubikCoin** |
+| Precision | 8 decimals; 100,000,000 atomic units per coin |
+| Premine | None; genesis allocations must be empty |
+| Initial block reward | **10 RubikCoin + transaction fees** |
+| Halving | Every **2,100,000 blocks** |
+| Maturity | Subsidy and fees unlock **100 blocks later** |
+| Scheduled total | **41,999,999.727 RubikCoin**, after integer rounding |
+| Planned block target | 60 seconds — **not enforced yet** |
+
+Rewards, locked balances and issued supply are committed in block state and restored together during reorganizations. Legacy genesis configurations remain fees-only. Existing databases are not converted; incompatible genesis is rejected. Test balances will not carry into a future public network.
+
+## Validate locally
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo run --locked -p rubik-node -- demo rubik-pow.redb
-cargo run --locked -p rubik-node -- demo rubik-pow.redb
 ```
 
-Each run mines a transfer of 100 units with fee 1. After two runs: height 2,
-chainwork 512, Alice 999798, Bob 200, miner 2. Mining is capped at 1,000,000
-attempts per run and exits with an error on exhaustion. Fixture keys are public
-and must never hold real assets. No private keys are printed or stored.
-
-On the original Windows development machine:
-
-```powershell
-$env:PATH = "$env:USERPROFILE\.cargo\bin;$PWD\tools\winlibs\mingw64\bin;$env:PATH"
-./scripts/check.ps1
-cargo run --locked -p rubik-node -- demo rubik-pow.redb
-```
-
-`tools/` contains ignored local toolchains; it is not part of the repository.
-
-## Run the configurable node
+Website checks, from `explorer/`:
 
 ```sh
-cargo run --locked -p rubik-node -- init-demo node.json
-cargo run --locked -p rubik-node -- run node.json
+npm test
+npm run build
+npm run test:live -- --skip-build
 ```
 
-The generated config stops after two mined blocks. Set `stop_after_blocks` to
-null for continued operation; Ctrl+C shuts down. P2P is opt-in through `network`; HTTP is opt-in through `api`.
-See [node configuration and mempool policy](docs/node.md). Mempool is volatile;
-confirmed history survives restarts.
+The live check requires a built Rust node (`cargo build --locked -p rubik-node` from the repository root) and free local ports. See [testing](docs/testing.md) and [website checks](explorer/README.md) for full setup. On the original Windows workstation, `scripts/check.ps1` also configures the ignored local linker path.
 
-## Breaking protocol change
+## Roadmap
 
-Use a **new database**. Protocol v1 changes genesis, transaction signing domains,
-block encoding and consensus. Old signatures and database histories are not
-migrated. Opening an old database fails the genesis check rather than resetting
-or overwriting it. Demo chain ID is now 2026103102.
+These are planned engineering stages, not a release-date commitment.
 
-## Repository and next milestones
+1. **Block timing and difficulty.** Specify timestamp validation, a 60-second target and bounded retarget rules; test clock manipulation, abrupt hashrate changes and forks.
+2. **RubikCoin in the interfaces.** Consume monetary metadata in RubikScan and the mining panel: coin amounts, mature/locked rewards, supply and reward history.
+3. **Mining telemetry and worker API.** Measure actual CPU work; define cancellable jobs and validate submitted solutions independently.
+4. **GPU proof of concept.** Implement and benchmark a backend against the CPU reference and exact header encoding.
+5. **Pool testnet.** Add share validation, duplicate/stale work handling, durable accounting and an explicit payout policy.
+6. **Public testnet and release readiness.** Reproducible deployment, operational monitoring, network hardening, recovery drills, sustained fuzzing and independent review before a fresh mainnet genesis.
 
-`crates/core`: deterministic ledger, PoW, branch selection and bounded parsers.
-`crates/storage`: durable branch log and replay. `crates/node`: configurable local process and actor handle.
-`fuzz/`: parser fuzz targets, not yet run in a sustained campaign.
+[Mining design and dependencies →](docs/mining-roadmap.md) · [Testnet operations →](docs/testnet-operations.md)
 
-Planned: wallet recovery/password rotation, networking hardening,
-Docker Compose testnet and further explorer improvements. PoS and
-hybrid voting are not part of the current roadmap.
+## Repository map
 
-[Protocol](docs/protocol.md) · [Architecture and roadmap](docs/architecture.md) ·
-[Testing](docs/testing.md) · [Interfaces](docs/api.md) ·
-[Security](SECURITY.md) · [Journal](docs/journal.md). MIT licensed.
+| Path | Responsibility |
+| --- | --- |
+| `crates/core` | Deterministic execution, PoW, monetary policy and fork choice |
+| `crates/storage` | Persistent branch log and replay |
+| `crates/node` | Node actor, networking, HTTP API and configuration |
+| `crates/wallet` | Encrypted wallet and CLI |
+| `explorer` | Next.js landing page, RubikScan and mining panel |
+| `examples` | Operator configuration examples |
+| `fuzz` | Parser fuzz targets; sustained campaigns remain planned |
 
-## Three-node network
+## Documentation
 
-```sh
-cargo run --locked -p rubik-node -- init-testnet testnet
-```
+[Protocol](docs/protocol.md) · [RubikCoin policy](docs/rubikcoin.md) · [Architecture](docs/architecture.md) · [Node](docs/node.md) · [Network](docs/network.md) · [API](docs/api.md) · [Wallet](docs/wallet.md) · [Security](SECURITY.md)
 
-Run in three terminals:
-
-```sh
-cargo run --locked -p rubik-node -- run testnet/node1.json testnet/transfer.json
-cargo run --locked -p rubik-node -- run testnet/node2.json
-cargo run --locked -p rubik-node -- run testnet/node3.json
-```
-
-[Network tutorial, protocol and limits](docs/network.md). These are real processes
-using TCP/Noise streams. Default testnet binds localhost only. On restarting
-node 1, omit the already-submitted transfer file.
-
-[HTTP API and signed-transfer example](docs/api.md). Generated testnet API ports: 42001–42003.
-
-## Local explorer
-
-For operator-specific configurations, use `rubik-node init-node <spec.json>
-<new-directory>` and `rubik-node check-config <config.json>`.
-[Multi-machine testnet preparation](docs/testnet-operations.md) documents genesis
-agreement, peer addresses and operational limits. This does not launch a public network.
-
-The Next.js site in `explorer/` now reads real node status, blocks, transactions
-and accounts at `/explorer`. [Run it locally](explorer/README.md). Reads are
-on-demand, with explicit offline states and exact decimal-string chain values.
-
-## CLI wallet
-
-`cargo run --locked -p rubik-wallet -- create alice.rubik-wallet` creates an
-OS-random Ed25519 key in an encrypted file, with hidden terminal password input.
-Offline signing, inspect, send, balance and status commands are available.
-[Wallet instructions and limitations](docs/wallet.md). Experimental, not audited.
-
-## RubikCoin testnet policy
-
-A new genesis can opt into `rubik_coin_v1`: 42 million cap, 8 decimals, no premine,
-10-coin initial subsidy, 2,100,000-block halvings and 100-block reward maturity.
-Legacy configurations remain fees-only. See [the consensus specification](docs/rubikcoin.md)
-for exact integer rounding, startup commands and remaining mainnet prerequisites.
+Licensed under [MIT](LICENSE).

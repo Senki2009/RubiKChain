@@ -2,8 +2,9 @@
 
 ## Mining monitoring panel
 
-Open `/mining` for read-only RubikChain Mining. It uses the same server-side
-`RUBIK_NODE_URL` as RubikScan and never sends management requests. Set
+Open `/mining` for monitoring and optional local mining controls. Monitoring uses
+`RUBIK_NODE_URL`; controls target `RUBIK_MINING_NODE_URL` and require a server
+capability. See **Local mining controls** below. Set
 `RUBIK_MINING_MODE=demo` to develop without a node; the permanent **Demo Mode**
 notice identifies synthetic fixtures. Set `RUBIK_EXPLORER_MODE=demo` as well to
 inspect the same fixtures through RubikScan links. Neither mode falls back to demo
@@ -43,7 +44,8 @@ defaults its public observation address to node 2's miner. An explicit
 `RUBIK_MINER_ADDRESS` from the launcher environment takes precedence. This is a
 public address filter, not ownership verification or a mining control. The live
 check compares the panel's genesis and a block against the node and verifies
-pagination, invalid input, and rejection of POST requests.
+pagination and invalid input. Monitoring routes reject POST; the separate control
+route tests authorized start/stop, workload settings and cross-origin rejection.
 
 This builds the Rust node and production website, starts three local PoW nodes
 and RubikScan at http://localhost:3000/explorer, and verifies real blocks,
