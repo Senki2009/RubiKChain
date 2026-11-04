@@ -11,6 +11,7 @@ fn config(dir: &std::path::Path, name: &str, seeds: Vec<String>) -> Config {
             .to_string_lossy()
             .into_owned(),
         genesis: Genesis {
+            timing: None,
             monetary_policy: None,
             chain_id: 42,
             difficulty_bits: 4,

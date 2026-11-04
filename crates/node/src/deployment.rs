@@ -18,6 +18,8 @@ struct Allocation {
 #[serde(deny_unknown_fields)]
 struct Spec {
     #[serde(default)]
+    timing: Option<rubik_core::timing::TimingConfig>,
+    #[serde(default)]
     monetary_policy: Option<rubik_core::monetary::MonetaryPolicy>,
     chain_id: String,
     difficulty_bits: u8,
@@ -53,6 +55,7 @@ fn summary(config: &Config) -> Result<serde_json::Value> {
         "genesis": hex::encode(config.genesis.ledger()?.tip),
         "difficulty_bits": config.genesis.difficulty_bits,
         "monetary_policy": config.genesis.monetary_policy,
+        "timing": config.genesis.timing,
         "mining": config.mining,
         "miner": hex::encode(config.miner),
         "network": config.network,
@@ -80,6 +83,7 @@ pub fn init(spec_path: &str, directory: &str) -> Result<()> {
     let config = Config {
         database: "chain.redb".into(),
         genesis: Genesis {
+            timing: spec.timing,
             monetary_policy: spec.monetary_policy,
             chain_id: decimal(&spec.chain_id)?,
             difficulty_bits: spec.difficulty_bits,

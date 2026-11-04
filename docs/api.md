@@ -181,3 +181,11 @@ Both responses include tip and tip_height. Account reads additionally return
 `locked_rewards` as an atomic-unit string; `balance` remains spendable confirmed
 funds. Rewards are implicit block state transitions, not signed transfers.
 See [RubikCoin policy](rubikcoin.md).
+
+## Timed testnet status
+
+Opt-in timed genesis adds `difficulty_policy`, `next_target`, `next_work`,
+`last_timestamp`, `initial_difficulty_bits`, and `target_block_seconds` to status.
+For `epoch_60_v1`, `difficulty_bits` is retained as the initial setting only;
+`next_target` and `next_work` describe the next block. Timed blocks additionally
+return timestamp as a Unix-second decimal string. See [timing.md](timing.md).

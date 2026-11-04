@@ -1,6 +1,6 @@
 use crate::{
     crypto::{hash, merkle_root},
-    pow, Address, Error, Hash, Ledger, Result, Transaction,
+    Address, Error, Hash, Ledger, Result, Transaction,
 };
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +9,8 @@ pub const MAX_TRANSACTIONS: usize = 1024;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Header {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<u64>,
     pub chain_id: u64,
     pub height: u64,
     pub parent: Hash,
@@ -22,7 +24,11 @@ pub struct Header {
 
 impl Header {
     pub fn bytes(&self) -> Vec<u8> {
-        let mut bytes = b"rubik/block/v1".to_vec();
+        let mut bytes = if self.timestamp.is_some() {
+            b"rubik/block/timed/v1".to_vec()
+        } else {
+            b"rubik/block/v1".to_vec()
+        };
         bytes.extend(self.chain_id.to_le_bytes());
         bytes.extend(self.height.to_le_bytes());
         bytes.extend(self.parent);
@@ -32,6 +38,9 @@ impl Header {
         bytes.extend(self.state_root);
         bytes.extend(self.target);
         bytes.extend(self.nonce.to_le_bytes());
+        if let Some(timestamp) = self.timestamp {
+            bytes.extend(timestamp.to_le_bytes());
+        }
         bytes
     }
 }
@@ -50,6 +59,19 @@ impl Block {
         miner: Address,
         transactions: Vec<Transaction>,
     ) -> Result<Self> {
+        Self::candidate_at(ledger, miner, transactions, None)
+    }
+    pub fn candidate_at(
+        ledger: &Ledger,
+        miner: Address,
+        transactions: Vec<Transaction>,
+        timestamp: Option<u64>,
+    ) -> Result<Self> {
+        match (&ledger.timing, timestamp) {
+            (Some(timing), Some(time)) if time > timing.last_time => (),
+            (None, None) => (),
+            _ => return Err(Error::Timestamp),
+        }
         if transactions.len() > MAX_TRANSACTIONS {
             return Err(Error::Limit);
         }
@@ -58,6 +80,7 @@ impl Block {
         next.execute_block(height, miner, &transactions)?;
         Ok(Self {
             header: Header {
+                timestamp,
                 chain_id: ledger.chain_id,
                 height: ledger.height.checked_add(1).ok_or(Error::Overflow)?,
                 parent: ledger.tip,
@@ -67,7 +90,7 @@ impl Block {
                     &transactions.iter().map(Transaction::id).collect::<Vec<_>>(),
                 ),
                 state_root: next.state_root(),
-                target: pow::target(ledger.difficulty_bits)?,
+                target: ledger.target()?,
                 nonce: 0,
             },
             transactions,
@@ -104,7 +127,12 @@ impl Block {
         {
             return Err(Error::Parent);
         }
-        if self.header.target != pow::target(ledger.difficulty_bits)? {
+        match (&ledger.timing, self.header.timestamp) {
+            (Some(timing), Some(time)) if time > timing.last_time => (),
+            (None, None) => (),
+            _ => return Err(Error::Timestamp),
+        }
+        if self.header.target != ledger.target()? {
             return Err(Error::Difficulty);
         }
         if self.id() > self.header.target {

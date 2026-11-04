@@ -10,6 +10,7 @@ fn key(n: u8) -> SigningKey {
 }
 fn genesis() -> Genesis {
     Genesis {
+        timing: None,
         monetary_policy: None,
         chain_id: 42,
         difficulty_bits: 4,

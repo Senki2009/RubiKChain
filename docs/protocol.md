@@ -104,3 +104,10 @@ Genesis identity and ancestry are checked on exchange; peers cannot supply a
 trusted state snapshot or trusted chainwork. See [network.md](network.md) for
 framing, batch and peer limits. This transport addition does not change the
 RubiKChain v1 ledger format or require a new database.
+
+## Timed testnet extension
+
+A separate opt-in genesis can now add timestamps and bounded 60-block retargeting,
+with a 60-second target. The fixed-difficulty rules above still apply when `timing`
+is absent. See [timed consensus specification](timing.md) for encoding, target/work
+math, clock admission, compatibility and remaining mainnet limitations.

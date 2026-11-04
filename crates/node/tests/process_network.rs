@@ -27,6 +27,7 @@ fn three_processes_exchange_mine_and_sync_a_late_observer() {
     let dir = tempfile::tempdir().unwrap();
     let seed_port = port();
     let genesis = Genesis {
+        timing: None,
         monetary_policy: None,
         chain_id: 909,
         difficulty_bits: 4,

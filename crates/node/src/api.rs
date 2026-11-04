@@ -300,6 +300,10 @@ async fn status(State(app): State<App>) -> ApiResult {
     Ok(Json(
         json!({"chain_id":app.chain_id.to_string(),"genesis":hex::encode(app.genesis),
         "difficulty_bits":app.difficulty,"height":s.height.to_string(),"tip":hex::encode(s.tip),
+        "difficulty_policy":if s.last_timestamp.is_some(){"epoch_60_v1"}else{"fixed"},
+        "initial_difficulty_bits":app.difficulty,"next_work":s.next_work.to_string(),
+        "target_block_seconds":if s.last_timestamp.is_some(){Some(rubik_core::timing::BLOCK_SECONDS)}else{None},
+        "next_target":hex::encode(s.next_target),"last_timestamp":s.last_timestamp.map(|t|t.to_string()),
         "chainwork":s.chainwork.to_string(),"state_root":hex::encode(s.state_root),
         "pending":s.pending,"pending_bytes":s.pending_bytes,"peers":s.peers,
         "listen_addresses":s.listen_addresses,"peer_id":s.peer_id,"rejected_messages":s.rejected_messages.to_string()}),
@@ -493,6 +497,9 @@ fn block_value(block: &Block, details: bool) -> Value {
         "transaction_count":h.transaction_count.to_string(),"transaction_root":hex::encode(h.transaction_root),"state_root":hex::encode(h.state_root)});
     if details {
         value["transactions"] = json!(block.transactions.iter().map(tx_value).collect::<Vec<_>>());
+    }
+    if let Some(timestamp) = h.timestamp {
+        value["timestamp"] = json!(timestamp.to_string());
     }
     value
 }

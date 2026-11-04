@@ -22,7 +22,7 @@
 | Mining panel | Start/stop one local miner, CPU workload presets and bounded manual settings |
 | CLI wallet | Encrypted key files, offline signing, submission and balance queries |
 
-Difficulty is currently fixed in genesis. There are **no block timestamps, automatic difficulty adjustment, GPU backend or mining pools**. PoS and hybrid voting are outside the current roadmap.
+Default networks use fixed difficulty. A separate [timed genesis](docs/timing.md) enables timestamps and a bounded 60-block retarget toward a 60-second target. GPU mining and pools are not implemented. PoS and hybrid voting are outside the current roadmap.
 
 ## Quick start
 
@@ -76,7 +76,7 @@ RubikCoin is the native coin under the opt-in `rubik_coin_v1` genesis policy. Am
 | Halving | Every **2,100,000 blocks** |
 | Maturity | Subsidy and fees unlock **100 blocks later** |
 | Scheduled total | **41,999,999.727 RubikCoin**, after integer rounding |
-| Planned block target | 60 seconds — **not enforced yet** |
+| Block target | 60 seconds with opt-in timed genesis; default remains fixed difficulty |
 
 Rewards, locked balances and issued supply are committed in block state and restored together during reorganizations. Legacy genesis configurations remain fees-only. Existing databases are not converted; incompatible genesis is rejected. Test balances will not carry into a future public network.
 
@@ -102,7 +102,7 @@ The live check requires a built Rust node (`cargo build --locked -p rubik-node` 
 
 These are planned engineering stages, not a release-date commitment.
 
-1. **Block timing and difficulty.** Specify timestamp validation, a 60-second target and bounded retarget rules; test clock manipulation, abrupt hashrate changes and forks.
+1. **Validate timed consensus.** The opt-in implementation is available; expand adversarial clock/retarget simulations and multi-node partition tests before treating it as a public-network policy.
 2. **RubikCoin in the interfaces.** Consume monetary metadata in RubikScan and the mining panel: coin amounts, mature/locked rewards, supply and reward history.
 3. **Mining telemetry and worker API.** Measure actual CPU work; define cancellable jobs and validate submitted solutions independently.
 4. **GPU proof of concept.** Implement and benchmark a backend against the CPU reference and exact header encoding.

@@ -7,6 +7,7 @@ fn setup() -> (Genesis, SigningKey) {
     let address = key.verifying_key().to_bytes();
     (
         Genesis {
+            timing: None,
             monetary_policy: None,
             chain_id: 7,
             difficulty_bits: 4,
@@ -168,6 +169,7 @@ fn rubikcoin_rewards_replay_with_maturity_and_reject_legacy_genesis() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("coin.redb");
     let genesis = Genesis {
+        timing: None,
         monetary_policy: Some(rubik_core::monetary::MonetaryPolicy::RubikCoinV1),
         chain_id: 991,
         difficulty_bits: 1,
@@ -195,4 +197,31 @@ fn rubikcoin_rewards_replay_with_maturity_and_reject_legacy_genesis() {
     let mut legacy = genesis.clone();
     legacy.monetary_policy = None;
     assert!(ChainStore::open(&path, &legacy).is_err());
+}
+
+#[test]
+fn timed_difficulty_replays_across_epoch_and_rejects_untimed_genesis() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("timed.redb");
+    let mut g = Genesis {
+        timing: Some(rubik_core::timing::TimingConfig { genesis_time: 1000 }),
+        monetary_policy: Some(rubik_core::monetary::MonetaryPolicy::RubikCoinV1),
+        chain_id: 883,
+        difficulty_bits: 4,
+        allocations: vec![],
+    };
+    let expected;
+    {
+        let mut store = ChainStore::open(&path, &g).unwrap();
+        for h in 1..=61 {
+            let mut block =
+                Block::candidate_at(store.ledger(), [3; 32], vec![], Some(1000 + h * 30)).unwrap();
+            block.mine(10000).unwrap();
+            store.append(&block).unwrap();
+        }
+        expected = store.ledger().clone();
+    }
+    assert_eq!(ChainStore::open(&path, &g).unwrap().ledger(), &expected);
+    g.timing = None;
+    assert!(ChainStore::open(&path, &g).is_err());
 }

@@ -2,6 +2,7 @@ use ed25519_dalek::SigningKey;
 use rubik_core::{monetary::*, Block, Error, Genesis, Ledger, Transaction};
 fn genesis() -> Genesis {
     Genesis {
+        timing: None,
         monetary_policy: Some(MonetaryPolicy::RubikCoinV1),
         chain_id: 99,
         difficulty_bits: 1,

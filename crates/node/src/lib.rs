@@ -62,6 +62,9 @@ impl Config {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Status {
+    pub next_work: u128,
+    pub next_target: Hash,
+    pub last_timestamp: Option<u64>,
     pub height: u64,
     pub tip: Hash,
     pub chainwork: u128,
@@ -133,6 +136,9 @@ impl Node {
     fn status(&self) -> Status {
         let ledger = self.store.ledger();
         Status {
+            next_work: ledger.block_work().expect("validated difficulty"),
+            next_target: ledger.target().expect("validated difficulty"),
+            last_timestamp: ledger.timing.as_ref().map(|t| t.last_time),
             height: ledger.height,
             tip: ledger.tip,
             chainwork: ledger.chainwork,
@@ -146,6 +152,10 @@ impl Node {
         }
     }
     fn accept(&mut self, block: &Block) -> Result<Hash, String> {
+        if block.header.timestamp.is_some() {
+            rubik_core::timing::check_future(block.header.timestamp, unix_time()?)
+                .map_err(|e| e.to_string())?;
+        }
         let mut old = self.store.ledger().tip;
         self.store.append(block).map_err(|e| e.to_string())?;
         let mut new = self.store.ledger().tip;
@@ -174,14 +184,27 @@ impl Node {
         Ok(block.id())
     }
     fn mine_tick(&mut self, config: &Config) -> Result<bool, String> {
+        let timestamp = if let Some(timing) = &self.store.ledger().timing {
+            let now = unix_time()?;
+            if now <= timing.last_time {
+                return Ok(false);
+            }
+            Some(now)
+        } else {
+            None
+        };
         if self.candidate.is_none() {
             let transfers = self.pool.select(self.store.ledger(), config.miner, 1024);
             self.candidate = Some(
-                Block::candidate(self.store.ledger(), config.miner, transfers)
+                Block::candidate_at(self.store.ledger(), config.miner, transfers, timestamp)
                     .map_err(|e| e.to_string())?,
             );
         }
         let candidate = self.candidate.as_mut().ok_or("missing mining candidate")?;
+        if candidate.header.timestamp != timestamp {
+            candidate.header.timestamp = timestamp;
+            candidate.header.nonce = 0;
+        }
         match candidate.mine(config.hashes_per_tick) {
             Ok(()) => {
                 let block = self.candidate.take().ok_or("missing solved block")?;
@@ -197,6 +220,13 @@ impl Node {
             Err(error) => Err(error.to_string()),
         }
     }
+}
+
+fn unix_time() -> Result<u64, String> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .map_err(|_| "system clock precedes Unix epoch".into())
 }
 
 pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, String>>), String> {
@@ -349,6 +379,7 @@ mod tests {
     fn canonical_tip_change_discards_previous_mining_candidate() {
         let dir = tempfile::tempdir().unwrap();
         let genesis = Genesis {
+            timing: None,
             monetary_policy: None,
             chain_id: 1,
             difficulty_bits: 4,

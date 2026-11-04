@@ -6,6 +6,7 @@ pub mod mempool;
 pub mod monetary;
 pub mod pow;
 pub mod state;
+pub mod timing;
 pub mod transaction;
 pub mod wire;
 
@@ -16,6 +17,8 @@ pub use transaction::Transaction;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
+    #[error("invalid or future block timestamp")]
+    Timestamp,
     #[error("invalid signature or public key")]
     Signature,
     #[error("wrong chain id")]

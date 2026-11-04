@@ -9,6 +9,7 @@ fn key(n: u8) -> SigningKey {
 }
 fn ledger() -> rubik_core::Ledger {
     Genesis {
+        timing: None,
         monetary_policy: None,
         chain_id: 10,
         difficulty_bits: 4,

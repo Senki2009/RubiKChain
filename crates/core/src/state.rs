@@ -58,6 +58,8 @@ impl State {
 #[serde(deny_unknown_fields)]
 pub struct Genesis {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<crate::timing::TimingConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monetary_policy: Option<crate::monetary::MonetaryPolicy>,
     pub chain_id: u64,
     pub difficulty_bits: u8,
@@ -99,12 +101,24 @@ impl Genesis {
         } else {
             b"rubik/genesis/v1"
         };
-        let tip = hash(&[
+        let mut tip = hash(&[
             domain,
             &self.chain_id.to_le_bytes(),
             &[self.difficulty_bits],
             &root,
         ]);
+        let timing = self
+            .timing
+            .as_ref()
+            .map(|t| crate::timing::Timing::new(t, self.difficulty_bits))
+            .transpose()?;
+        if let Some(timing) = &timing {
+            tip = hash(&[
+                b"rubik/genesis/timing/v1",
+                &tip,
+                &timing.last_time.to_le_bytes(),
+            ]);
+        }
         Ok(Ledger {
             chain_id: self.chain_id,
             difficulty_bits: self.difficulty_bits,
@@ -113,12 +127,14 @@ impl Genesis {
             tip,
             state,
             rewards,
+            timing,
         })
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ledger {
+    pub timing: Option<crate::timing::Timing>,
     pub chain_id: u64,
     pub difficulty_bits: u8,
     pub chainwork: u128,
@@ -129,6 +145,17 @@ pub struct Ledger {
 }
 
 impl Ledger {
+    pub fn block_work(&self) -> Result<u128> {
+        self.timing
+            .as_ref()
+            .map_or_else(|| crate::pow::work(self.difficulty_bits), |t| Ok(t.work()))
+    }
+    pub fn target(&self) -> Result<Hash> {
+        self.timing.as_ref().map_or_else(
+            || crate::pow::target(self.difficulty_bits),
+            |t| Ok(t.target()),
+        )
+    }
     pub fn state_root(&self) -> Hash {
         self.rewards
             .as_ref()
@@ -165,10 +192,17 @@ impl Ledger {
         }
         let chainwork = self
             .chainwork
-            .checked_add(crate::pow::work(self.difficulty_bits)?)
+            .checked_add(self.block_work()?)
             .ok_or(Error::Overflow)?;
+        if let Some(timing) = &mut next.timing {
+            timing.advance(
+                block.header.height,
+                block.header.timestamp.ok_or(Error::Timestamp)?,
+            )?;
+        }
         self.state = next.state;
         self.rewards = next.rewards;
+        self.timing = next.timing;
         self.chainwork = chainwork;
         self.height = block.header.height;
         self.tip = block.id();

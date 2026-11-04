@@ -12,6 +12,7 @@ fn config(dir: &std::path::Path) -> Config {
         api: None,
         database: dir.join("api.redb").to_string_lossy().into_owned(),
         genesis: Genesis {
+            timing: None,
             monetary_policy: None,
             chain_id: 42,
             difficulty_bits: 4,
@@ -843,6 +844,63 @@ async fn rubikcoin_api_exposes_atomic_units_and_locked_rewards() {
         get(&client, &base, "/v1/status").await["state_root"],
         hex::encode(ledger.state_root())
     );
+    server.shutdown().await.unwrap();
+    handle.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn timed_node_checks_future_blocks_and_mines_with_current_clock() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(dir.path());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    cfg.genesis.timing = Some(rubik_core::timing::TimingConfig {
+        genesis_time: now - 3600,
+    });
+    let mut ledger = cfg.genesis.ledger().unwrap();
+    let (handle, task) = rubik_node::start(cfg.clone()).unwrap();
+    let server = api::start(handle.clone(), api_config(), &cfg.genesis)
+        .await
+        .unwrap();
+    let base = format!("http://{}", server.address);
+    let client = reqwest::Client::new();
+    for h in 1..=60 {
+        let mut block =
+            Block::candidate_at(&ledger, cfg.miner, vec![], Some(now - 3600 + h * 60)).unwrap();
+        block.mine(10000).unwrap();
+        ledger.apply(&block).unwrap();
+        handle
+            .import(serde_json::to_vec(&block).unwrap())
+            .await
+            .unwrap();
+    }
+    let mut future = Block::candidate_at(&ledger, cfg.miner, vec![], Some(now + 3600)).unwrap();
+    future.mine(10000).unwrap();
+    assert!(handle
+        .import(serde_json::to_vec(&future).unwrap())
+        .await
+        .is_err());
+    assert_eq!(handle.status().await.unwrap().height, 60);
+    let status = get(&client, &base, "/v1/status").await;
+    assert_eq!(status["difficulty_policy"], "epoch_60_v1");
+    assert_eq!(status["next_target"], hex::encode(ledger.target().unwrap()));
+    assert_eq!(
+        get(&client, &base, "/v1/blocks/60").await["timestamp"],
+        now.to_string()
+    );
+    handle.set_mining(true).await.unwrap();
+    timeout(Duration::from_secs(5), async {
+        while handle.status().await.unwrap().height < 61 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    handle.set_mining(false).await.unwrap();
+    assert!(handle.status().await.unwrap().last_timestamp.unwrap() > now);
     server.shutdown().await.unwrap();
     handle.shutdown().await.unwrap();
     task.await.unwrap().unwrap();
