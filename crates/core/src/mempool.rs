@@ -111,7 +111,17 @@ impl Mempool {
                     .0
                     .get(&tx.sender)
                     .is_some_and(|account| account.nonce == tx.nonce)
-                    && state.execute(tx, ledger.chain_id, miner).is_ok()
+                    && state
+                        .execute_with_fee(
+                            tx,
+                            ledger.chain_id,
+                            if ledger.rewards.is_some() {
+                                None
+                            } else {
+                                Some(miner)
+                            },
+                        )
+                        .is_ok()
             }) else {
                 break;
             };

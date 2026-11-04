@@ -119,3 +119,10 @@ on-demand, with explicit offline states and exact decimal-string chain values.
 OS-random Ed25519 key in an encrypted file, with hidden terminal password input.
 Offline signing, inspect, send, balance and status commands are available.
 [Wallet instructions and limitations](docs/wallet.md). Experimental, not audited.
+
+## RubikCoin testnet policy
+
+A new genesis can opt into `rubik_coin_v1`: 42 million cap, 8 decimals, no premine,
+10-coin initial subsidy, 2,100,000-block halvings and 100-block reward maturity.
+Legacy configurations remain fees-only. See [the consensus specification](docs/rubikcoin.md)
+for exact integer rounding, startup commands and remaining mainnet prerequisites.

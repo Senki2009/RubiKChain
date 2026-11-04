@@ -53,10 +53,9 @@ impl Block {
         if transactions.len() > MAX_TRANSACTIONS {
             return Err(Error::Limit);
         }
-        let mut state = ledger.state.clone();
-        for tx in &transactions {
-            state.execute(tx, ledger.chain_id, miner)?;
-        }
+        let mut next = ledger.clone();
+        let height = ledger.height.checked_add(1).ok_or(Error::Overflow)?;
+        next.execute_block(height, miner, &transactions)?;
         Ok(Self {
             header: Header {
                 chain_id: ledger.chain_id,
@@ -67,7 +66,7 @@ impl Block {
                 transaction_root: merkle_root(
                     &transactions.iter().map(Transaction::id).collect::<Vec<_>>(),
                 ),
-                state_root: state.root(),
+                state_root: next.state_root(),
                 target: pow::target(ledger.difficulty_bits)?,
                 nonce: 0,
             },

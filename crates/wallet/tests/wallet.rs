@@ -198,6 +198,7 @@ async fn wallet_cli_sends_signed_transfer_and_reports_mining_and_restart() {
         api: None,
         database: dir.path().join("node.redb").to_string_lossy().into_owned(),
         genesis: rubik_core::Genesis {
+            monetary_policy: None,
             chain_id: 42,
             difficulty_bits: 4,
             allocations: vec![(account, 1000)],

@@ -7,6 +7,7 @@ fn setup() -> (Genesis, SigningKey) {
     let address = key.verifying_key().to_bytes();
     (
         Genesis {
+            monetary_policy: None,
             chain_id: 7,
             difficulty_bits: 4,
             allocations: vec![(address, 1000)],
@@ -160,4 +161,38 @@ fn reorganization_restores_balances_and_persists_side_branches() {
     let store = ChainStore::open(&path, &genesis).unwrap();
     assert_eq!(store.ledger(), &expected);
     assert!(store.block_by_hash(&winner.id()).is_some());
+}
+
+#[test]
+fn rubikcoin_rewards_replay_with_maturity_and_reject_legacy_genesis() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("coin.redb");
+    let genesis = Genesis {
+        monetary_policy: Some(rubik_core::monetary::MonetaryPolicy::RubikCoinV1),
+        chain_id: 991,
+        difficulty_bits: 1,
+        allocations: vec![],
+    };
+    let expected;
+    {
+        let mut store = ChainStore::open(&path, &genesis).unwrap();
+        for _ in 0..102 {
+            let mut block = Block::candidate(store.ledger(), [7; 32], vec![]).unwrap();
+            block.mine(1000).unwrap();
+            store.append(&block).unwrap();
+        }
+        expected = store.ledger().clone();
+    }
+    {
+        let store = ChainStore::open(&path, &genesis).unwrap();
+        assert_eq!(store.ledger(), &expected);
+        assert_eq!(
+            store.ledger().state.0[&[7; 32]].balance,
+            2 * rubik_core::monetary::INITIAL_SUBSIDY
+        );
+        assert_eq!(store.ledger().rewards.as_ref().unwrap().pending.len(), 100);
+    }
+    let mut legacy = genesis.clone();
+    legacy.monetary_policy = None;
+    assert!(ChainStore::open(&path, &legacy).is_err());
 }

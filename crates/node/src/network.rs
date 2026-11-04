@@ -549,6 +549,7 @@ mod tests {
     fn response_validation_rejects_work_ancestry_and_genesis_tampering() {
         let dir = tempfile::tempdir().unwrap();
         let genesis = Genesis {
+            monetary_policy: None,
             chain_id: 9,
             difficulty_bits: 4,
             allocations: vec![],

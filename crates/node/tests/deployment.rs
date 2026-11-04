@@ -135,3 +135,28 @@ async fn generated_nodes_sync_with_identical_genesis() {
     restarted.shutdown().await.unwrap();
     task.await.unwrap().unwrap();
 }
+
+#[test]
+fn generated_rubikcoin_config_has_distinct_genesis_and_no_allocations() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut value = spec();
+    let legacy = generate(dir.path(), "legacy", &value);
+    value["monetary_policy"] = json!("rubik_coin_v1");
+    let coin = generate(dir.path(), "coin", &value);
+    assert!(coin.genesis.ledger().unwrap().rewards.is_some());
+    assert_ne!(
+        coin.genesis.ledger().unwrap().tip,
+        legacy.genesis.ledger().unwrap().tip
+    );
+    value["allocations"] = json!([{"address":hex::encode([1;32]),"balance":"1"}]);
+    let file = dir.path().join("premine.json");
+    std::fs::write(&file, serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(!cli(&[
+        "init-node",
+        file.to_str().unwrap(),
+        dir.path().join("premine").to_str().unwrap()
+    ])
+    .status
+    .success());
+    assert!(!dir.path().join("premine").exists());
+}

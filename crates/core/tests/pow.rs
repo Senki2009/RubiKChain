@@ -3,6 +3,7 @@ use rubik_core::{chain::Chain, pow, Block, Error, Genesis, Ledger};
 
 fn genesis() -> Genesis {
     Genesis {
+        monetary_policy: None,
         chain_id: 99,
         difficulty_bits: 4,
         allocations: vec![],

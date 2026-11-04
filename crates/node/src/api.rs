@@ -158,6 +158,7 @@ pub async fn start_with_control(
         .allow_headers([header::CONTENT_TYPE]);
     let router = Router::new()
         .route("/v1/status", get(status))
+        .route("/v1/monetary", get(monetary))
         .route("/v1/mining", get(mining_status).post(mining_control))
         .route("/v1/mempool", get(mempool))
         .route("/v1/blocks", get(blocks))
@@ -305,6 +306,7 @@ async fn status(State(app): State<App>) -> ApiResult {
     ))
 }
 pub(crate) enum Read {
+    Monetary,
     Mempool(usize),
     Account(Hash),
     BlockHeight(u64),
@@ -336,6 +338,9 @@ async fn query(app: App, read: Read) -> ApiResult {
 }
 async fn account(State(app): State<App>, Path(id): Path<String>) -> ApiResult {
     query(app, Read::Account(hash(&id)?)).await
+}
+async fn monetary(State(app): State<App>) -> ApiResult {
+    query(app, Read::Monetary).await
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -494,6 +499,21 @@ fn block_value(block: &Block, details: bool) -> Value {
 pub(crate) fn read(node: &Node, read: Read) -> Result<Value, String> {
     let ledger = node.store.ledger();
     let mut result = match read {
+        Read::Monetary => {
+            use rubik_core::monetary::*;
+            match &ledger.rewards {
+                Some(rewards) => {
+                    json!({"policy":"rubik_coin_v1", "asset":"RubikCoin", "decimals":8,
+                    "max_supply":MAX_SUPPLY.to_string(), "minted":rewards.minted.to_string(),
+                    "next_subsidy":subsidy(ledger.height.saturating_add(1)).to_string(),
+                    "halving_interval":HALVING_INTERVAL.to_string(), "maturity":MATURITY.to_string(),
+                    "locked":rewards.pending.values().map(|(_, amount)| *amount).sum::<u64>().to_string()})
+                }
+                None => {
+                    json!({"policy":"legacy_fees_only", "asset":null, "decimals":null, "next_subsidy":"0"})
+                }
+            }
+        }
         Read::Mempool(limit) => {
             let items: Vec<_> = node.pool.page(0, limit).iter().map(tx_value).collect();
             json!({"items":items, "total":node.pool.len(), "bytes":node.pool.bytes().to_string(), "truncated":node.pool.len() > limit})
@@ -545,7 +565,12 @@ pub(crate) fn read(node: &Node, read: Read) -> Result<Value, String> {
         }
         Read::Account(address) => {
             let account = ledger.state.0.get(&address);
-            json!({"address":hex::encode(address),"exists":account.is_some(),
+            let locked = ledger
+                .rewards
+                .as_ref()
+                .map_or(0, |r| r.locked_balance(&address));
+            json!({"address":hex::encode(address),"exists":account.is_some() || locked > 0,
+                "locked_rewards":locked.to_string(),
                 "balance":account.map_or(0, |a|a.balance).to_string(),"nonce":account.map_or(0, |a|a.nonce).to_string()})
         }
         Read::Blocks(before, limit) => {

@@ -138,7 +138,7 @@ impl Node {
             chainwork: ledger.chainwork,
             pending: self.pool.len(),
             pending_bytes: self.pool.bytes(),
-            state_root: ledger.state.root(),
+            state_root: ledger.state_root(),
             peers: 0,
             listen_addresses: vec![],
             peer_id: None,
@@ -349,6 +349,7 @@ mod tests {
     fn canonical_tip_change_discards_previous_mining_candidate() {
         let dir = tempfile::tempdir().unwrap();
         let genesis = Genesis {
+            monetary_policy: None,
             chain_id: 1,
             difficulty_bits: 4,
             allocations: vec![],

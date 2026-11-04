@@ -11,6 +11,7 @@ fn config(dir: &std::path::Path) -> Config {
         api: None,
         database: dir.join("node.redb").to_string_lossy().into_owned(),
         genesis: Genesis {
+            monetary_policy: None,
             chain_id: 42,
             difficulty_bits: 4,
             allocations: vec![(key().verifying_key().to_bytes(), 1000)],

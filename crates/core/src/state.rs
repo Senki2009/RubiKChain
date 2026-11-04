@@ -26,6 +26,14 @@ impl State {
 
     /// Failure is atomic even when sender, receiver and fee recipient alias.
     pub fn execute(&mut self, tx: &Transaction, chain_id: u64, proposer: Address) -> Result<()> {
+        self.execute_with_fee(tx, chain_id, Some(proposer))
+    }
+    pub(crate) fn execute_with_fee(
+        &mut self,
+        tx: &Transaction,
+        chain_id: u64,
+        proposer: Option<Address>,
+    ) -> Result<()> {
         tx.verify(chain_id)?;
         let mut next = self.clone();
         let sender = next.0.get_mut(&tx.sender).ok_or(Error::Balance)?;
@@ -35,7 +43,9 @@ impl State {
         let cost = tx.amount.checked_add(tx.fee).ok_or(Error::Overflow)?;
         sender.balance = sender.balance.checked_sub(cost).ok_or(Error::Balance)?;
         sender.nonce = sender.nonce.checked_add(1).ok_or(Error::Overflow)?;
-        for (address, amount) in [(tx.recipient, tx.amount), (proposer, tx.fee)] {
+        for (address, amount) in
+            std::iter::once((tx.recipient, tx.amount)).chain(proposer.map(|p| (p, tx.fee)))
+        {
             let account = next.0.entry(address).or_default();
             account.balance = account.balance.checked_add(amount).ok_or(Error::Overflow)?;
         }
@@ -47,6 +57,8 @@ impl State {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Genesis {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monetary_policy: Option<crate::monetary::MonetaryPolicy>,
     pub chain_id: u64,
     pub difficulty_bits: u8,
     pub allocations: Vec<(Address, u64)>,
@@ -54,6 +66,9 @@ pub struct Genesis {
 
 impl Genesis {
     pub fn ledger(&self) -> Result<Ledger> {
+        if self.monetary_policy.is_some() && !self.allocations.is_empty() {
+            return Err(Error::Genesis);
+        }
         let mut state = State::default();
         let mut supply = 0u64;
         crate::pow::target(self.difficulty_bits)?;
@@ -73,11 +88,22 @@ impl Genesis {
                 return Err(Error::Genesis);
             }
         }
+        let rewards = self
+            .monetary_policy
+            .map(|_| crate::monetary::Rewards::default());
+        let root = rewards
+            .as_ref()
+            .map_or_else(|| state.root(), |r| r.root(&state));
+        let domain: &[u8] = if rewards.is_some() {
+            b"rubik/genesis/rubikcoin/v1"
+        } else {
+            b"rubik/genesis/v1"
+        };
         let tip = hash(&[
-            b"rubik/genesis/v1",
+            domain,
             &self.chain_id.to_le_bytes(),
             &[self.difficulty_bits],
-            &state.root(),
+            &root,
         ]);
         Ok(Ledger {
             chain_id: self.chain_id,
@@ -86,6 +112,7 @@ impl Genesis {
             height: 0,
             tip,
             state,
+            rewards,
         })
     }
 }
@@ -98,23 +125,50 @@ pub struct Ledger {
     pub height: u64,
     pub tip: Hash,
     pub state: State,
+    pub rewards: Option<crate::monetary::Rewards>,
 }
 
 impl Ledger {
+    pub fn state_root(&self) -> Hash {
+        self.rewards
+            .as_ref()
+            .map_or_else(|| self.state.root(), |r| r.root(&self.state))
+    }
+    /// Shared candidate/validation transition; caller works on a cloned ledger.
+    pub(crate) fn execute_block(
+        &mut self,
+        height: u64,
+        miner: Address,
+        transactions: &[Transaction],
+    ) -> Result<()> {
+        if let Some(rewards) = &mut self.rewards {
+            rewards.mature(&mut self.state, height)?;
+            let mut fees = 0u64;
+            for tx in transactions {
+                self.state.execute_with_fee(tx, self.chain_id, None)?;
+                fees = fees.checked_add(tx.fee).ok_or(Error::Overflow)?;
+            }
+            rewards.issue(height, miner, fees)?;
+        } else {
+            for tx in transactions {
+                self.state.execute(tx, self.chain_id, miner)?;
+            }
+        }
+        Ok(())
+    }
     pub fn apply(&mut self, block: &Block) -> Result<()> {
         block.verify(self)?;
-        let mut state = self.state.clone();
-        for tx in &block.transactions {
-            state.execute(tx, self.chain_id, block.header.miner)?;
-        }
-        if state.root() != block.header.state_root {
+        let mut next = self.clone();
+        next.execute_block(block.header.height, block.header.miner, &block.transactions)?;
+        if next.state_root() != block.header.state_root {
             return Err(Error::Commitment);
         }
         let chainwork = self
             .chainwork
             .checked_add(crate::pow::work(self.difficulty_bits)?)
             .ok_or(Error::Overflow)?;
-        self.state = state;
+        self.state = next.state;
+        self.rewards = next.rewards;
         self.chainwork = chainwork;
         self.height = block.header.height;
         self.tip = block.id();

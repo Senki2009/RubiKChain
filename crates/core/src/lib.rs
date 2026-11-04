@@ -3,6 +3,7 @@ pub mod block;
 pub mod chain;
 pub mod crypto;
 pub mod mempool;
+pub mod monetary;
 pub mod pow;
 pub mod state;
 pub mod transaction;

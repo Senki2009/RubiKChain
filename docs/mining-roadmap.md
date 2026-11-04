@@ -41,3 +41,7 @@ separately implemented and tested.
 
 References: [CUDA programming guide](https://docs.nvidia.com/cuda/cuda-programming-guide/)
 and [Stratum V2 mining protocol](https://stratumprotocol.org/specification/05-mining-protocol/).
+
+Update: opt-in RubikCoin testnet issuance is now implemented. The fees-only remarks
+above describe legacy genesis. New genesis can enable the policy documented in
+[rubikcoin.md](rubikcoin.md); GPU, retargeting and pools remain future work.

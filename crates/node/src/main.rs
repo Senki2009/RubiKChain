@@ -34,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let miner = SigningKey::from_bytes(&[3; 32]);
     let address = alice.verifying_key().to_bytes();
     let genesis = Genesis {
+        monetary_policy: None,
         chain_id: 2026103102,
         difficulty_bits: 8,
         allocations: vec![(address, 1_000_000)],
@@ -149,6 +150,7 @@ fn demo_config() -> rubik_node::Config {
         api: None,
         database: "rubik-node.redb".into(),
         genesis: Genesis {
+            monetary_policy: None,
             chain_id: 2026103102,
             difficulty_bits: 8,
             allocations: vec![(alice, 1_000_000)],

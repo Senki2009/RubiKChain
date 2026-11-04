@@ -12,6 +12,7 @@ fn config(dir: &std::path::Path) -> Config {
         api: None,
         database: dir.join("api.redb").to_string_lossy().into_owned(),
         genesis: Genesis {
+            monetary_policy: None,
             chain_id: 42,
             difficulty_bits: 4,
             allocations: vec![(
@@ -801,6 +802,48 @@ async fn mining_control_requires_capability_and_stops_work() {
         403
     );
     disabled.shutdown().await.unwrap();
+    handle.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn rubikcoin_api_exposes_atomic_units_and_locked_rewards() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(dir.path());
+    cfg.genesis.monetary_policy = Some(rubik_core::monetary::MonetaryPolicy::RubikCoinV1);
+    cfg.genesis.allocations.clear();
+    let (handle, task) = rubik_node::start(cfg.clone()).unwrap();
+    let server = api::start(handle.clone(), api_config(), &cfg.genesis)
+        .await
+        .unwrap();
+    let base = format!("http://{}", server.address);
+    let client = reqwest::Client::new();
+    let mut ledger = cfg.genesis.ledger().unwrap();
+    let mut block = Block::candidate(&ledger, cfg.miner, vec![]).unwrap();
+    block.mine(10000).unwrap();
+    ledger.apply(&block).unwrap();
+    handle
+        .import(serde_json::to_vec(&block).unwrap())
+        .await
+        .unwrap();
+    let money = get(&client, &base, "/v1/monetary").await;
+    assert_eq!(money["asset"], "RubikCoin");
+    assert_eq!(money["minted"], "1000000000");
+    assert_eq!(money["max_supply"], "4200000000000000");
+    assert_eq!(money["locked"], "1000000000");
+    let account = get(
+        &client,
+        &base,
+        &format!("/v1/accounts/{}", hex::encode(cfg.miner)),
+    )
+    .await;
+    assert_eq!(account["balance"], "0");
+    assert_eq!(account["locked_rewards"], "1000000000");
+    assert_eq!(
+        get(&client, &base, "/v1/status").await["state_root"],
+        hex::encode(ledger.state_root())
+    );
+    server.shutdown().await.unwrap();
     handle.shutdown().await.unwrap();
     task.await.unwrap().unwrap();
 }

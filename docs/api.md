@@ -170,3 +170,14 @@ capability; do not send this secret to a browser. See
 [operator contract](../MINING_DASHBOARD_API.md#local-operator-extension) for the
 bounded settings and response. Updates are atomic actor operations, process-local,
 and never change consensus difficulty or emission. Mining stop preserves sync.
+
+## Monetary metadata
+
+`GET /v1/monetary` returns policy, native asset, decimals, max_supply, minted,
+next_subsidy, halving_interval, maturity and locked rewards for RubikCoin genesis.
+Amounts/heights are exact decimal strings; `decimals` is a small JSON integer.
+Legacy mode reports `legacy_fees_only`, null asset/decimals and zero next subsidy.
+Both responses include tip and tip_height. Account reads additionally return
+`locked_rewards` as an atomic-unit string; `balance` remains spendable confirmed
+funds. Rewards are implicit block state transitions, not signed transfers.
+See [RubikCoin policy](rubikcoin.md).

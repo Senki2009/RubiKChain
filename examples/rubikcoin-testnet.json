@@ -1,0 +1,11 @@
+{
+  "chain_id": "2026110301",
+  "monetary_policy": "rubik_coin_v1",
+  "difficulty_bits": 8,
+  "allocations": [],
+  "miner": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+  "mining": true,
+  "listen": "/ip4/127.0.0.1/tcp/41021",
+  "bootstrap": [],
+  "api_listen": "127.0.0.1:42021"
+}

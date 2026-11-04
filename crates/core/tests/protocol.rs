@@ -10,6 +10,7 @@ fn key(n: u8) -> SigningKey {
 }
 fn genesis() -> Genesis {
     Genesis {
+        monetary_policy: None,
         chain_id: 42,
         difficulty_bits: 4,
         allocations: vec![(key(1).verifying_key().to_bytes(), 1000)],
