@@ -25,6 +25,8 @@ import { DEMO_ADDRESS, walletDemoAdapter } from "@/lib/wallet-demo";
 
 import { readLiveWallet } from "@/lib/wallet-live";
 
+import { LiveTransfer } from "./transfer";
+
 type Review = ReturnType<typeof reviewTransfer>;
 const short = (value: string) => `${value.slice(0, 8)}…${value.slice(-8)}`;
 
@@ -201,7 +203,8 @@ function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
   );
 }
 
-export function Wallet({ demo = false }: { demo?: boolean }) {
+export function Wallet({ demo = false, transferEnabled = false }: { demo?: boolean; transferEnabled?: boolean }) {
+  const [transferActive, setTransferActive] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [draft, setDraft] = useState("");
@@ -239,7 +242,7 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
   }, [address, scenario, revision, demo, cursor]);
 
   useEffect(() => {
-    if (demo || paused || !address || cursor || loading || error) return;
+    if (demo || paused || transferActive || !address || cursor || loading || error) return;
     const timer = setInterval(() => { if (document.visibilityState === "visible") reload(); }, 12000);
     return () => clearInterval(timer);
   });
@@ -303,7 +306,7 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
         <aside className="w-demo">
           <strong>{demo ? "Демонстрационный режим" : "Данные подключённого узла"}</strong>
           <span>
-            {demo ? "Только тестовые средства · Данные примера, подключения к узлу нет" : "Тестовая сеть · Только чтение · Баланс и история сообщены одним узлом"}
+            {demo ? "Только тестовые средства · Данные примера, подключения к узлу нет" : "Тестовая сеть · Баланс и история сообщены одним узлом"}
           </span>
         </aside>
         <main id="wallet-main">
@@ -315,7 +318,7 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
               <p>Публичный адрес. Прозрачный баланс. Всё под наблюдением.</p>
             </div>
             <span className="w-readonly">
-              <LockKeyhole size={14} aria-hidden="true" /> Только просмотр
+              <LockKeyhole size={14} aria-hidden="true" /> {transferEnabled && !demo ? "Подпись в локальном CLI" : "Только просмотр"}
             </span>
           </div>
           <section className="w-connect" aria-labelledby="connect-title">
@@ -356,7 +359,7 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
                   aria-invalid={!!addressError}
                   aria-describedby="watch-hint address-error"
                 />
-                <button className="w-primary" type="submit">
+                <button className="w-primary" type="submit" disabled={transferActive}>
                   {address ? "Сменить адрес" : "Подключить адрес"}
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
@@ -407,16 +410,17 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
                 <option value="offline">Узел недоступен</option>
                 <option value="error">Ошибка ответа</option>
               </select></>}
-              {!demo && <button onClick={() => setPaused(v => !v)} aria-pressed={paused}>{paused ? "Возобновить обновление" : "Приостановить обновление"}</button>}
+              {!demo && <button onClick={() => setPaused(v => !v)} disabled={transferActive} aria-pressed={paused || transferActive}>{paused ? "Возобновить обновление" : "Приостановить обновление"}</button>}
               <button
                 onClick={() => reload()}
-                disabled={!address || loading}
+                disabled={!address || loading || transferActive}
                 aria-label="Обновить данные"
               >
                 <RefreshCw size={16} aria-hidden="true" />
               </button>
               {address && (
                 <button
+                  disabled={transferActive}
                   onClick={() => {
                     reload("");
                     setDraft("");
@@ -497,6 +501,8 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
                       key={`${address}-${revision}`}
                       snapshot={snapshot}
                     />
+                  ) : snapshot ? (
+                    <LiveTransfer key={address} snapshot={snapshot} enabled={transferEnabled} onActive={setTransferActive} />
                   ) : (
                     <section className="w-transfer">
                       <h2>Перевести</h2>
@@ -651,10 +657,10 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
                 {!demo && <>
                   <p className="w-hint">Ожидающие: первые 20 переводов узла, отфильтрованные по адресу. {snapshot?.pendingTruncated ? "Список узла усечён — часть переводов может отсутствовать." : "Баланс не учитывает ожидающие переводы."} Награды майнинга не являются переводами. Подтверждения могут измениться после реорганизации.</p>
                   <div className="w-actions">
-                    {cursor && <button onClick={() => reload()} disabled={loading}>К последним переводам</button>}
-                    {snapshot?.nextCursor && <button onClick={() => reload(address, scenario, snapshot.nextCursor)} disabled={loading}>Следующая страница</button>}
+                    {!transferActive && cursor && <button onClick={() => reload()} disabled={loading}>К последним переводам</button>}
+                    {!transferActive && snapshot?.nextCursor && <button onClick={() => reload(address, scenario, snapshot.nextCursor)} disabled={loading}>Следующая страница</button>}
                   </div>
-                  <p className="w-hint">{cursor ? "Автообновление приостановлено на странице истории." : paused ? "Автообновление приостановлено." : "Обновление каждые 12 секунд, пока вкладка видима."}</p>
+                  <p className="w-hint">{cursor ? "Автообновление приостановлено на странице истории." : paused || transferActive ? "Автообновление приостановлено." : "Обновление каждые 12 секунд, пока вкладка видима."}</p>
                   {snapshot && <p className="w-address">Genesis: {snapshot.genesis}<br />Вершина: {snapshot.tip}<br />Nonce: {snapshot.nonce}{snapshot.exists === false ? " · Адрес ещё не создан в состоянии цепочки" : ""}</p>}
                 </>}
               </section>
@@ -662,9 +668,9 @@ export function Wallet({ demo = false }: { demo?: boolean }) {
           )}
         </main>
         <footer className="w-footer">
-          <span>RubickWallet · Первый этап</span>
+          <span>RubickWallet · Тестовая сеть</span>
           <p>Тестовые средства не имеют денежной стоимости.</p>
-          <span>Без создания ключей, импорта и подписи</span>
+          <span>Ключи и подпись остаются в локальном CLI</span>
         </footer>
       </div>
     </div>

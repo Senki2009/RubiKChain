@@ -191,6 +191,57 @@ pub struct SignedTransfer {
     pub nonce: String,
     pub signature: String,
 }
+
+/// Unsigned browser export. Genesis is displayed context, not part of tx/v1 signature.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferRequest {
+    pub format: String,
+    pub genesis: String,
+    pub chain_id: String,
+    pub sender: String,
+    pub recipient: String,
+    pub amount: String,
+    pub fee: String,
+    pub nonce: String,
+}
+impl TransferRequest {
+    pub fn load(path: &Path) -> Result<Self> {
+        let request: Self = serde_json::from_slice(&read_bounded(path, 4096)?)?;
+        request.validate()?;
+        Ok(request)
+    }
+    pub fn validate(&self) -> Result<()> {
+        if self.format != "rubik-transfer-request-v1" {
+            return Err("unsupported transfer request".into());
+        }
+        address(&self.genesis)?;
+        address(&self.sender)?;
+        address(&self.recipient)?;
+        decimal(&self.chain_id)?;
+        decimal(&self.nonce)?;
+        let amount = decimal(&self.amount)?;
+        let fee = decimal(&self.fee)?;
+        if amount == 0 || fee == 0 || amount.checked_add(fee).is_none() {
+            return Err("positive amount/fee and a non-overflowing total are required".into());
+        }
+        Ok(())
+    }
+    pub fn sign(&self, key: &SigningKey) -> Result<SignedTransfer> {
+        self.validate()?;
+        if address(&self.sender)? != key.verifying_key().to_bytes() {
+            return Err("request sender does not match wallet".into());
+        }
+        Ok(SignedTransfer::from(&Transaction::sign(
+            key,
+            decimal(&self.chain_id)?,
+            address(&self.recipient)?,
+            decimal(&self.amount)?,
+            decimal(&self.fee)?,
+            decimal(&self.nonce)?,
+        )))
+    }
+}
 impl From<&Transaction> for SignedTransfer {
     fn from(tx: &Transaction) -> Self {
         Self {

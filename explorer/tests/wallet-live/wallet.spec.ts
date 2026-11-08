@@ -39,6 +39,8 @@ test.afterAll(async () => { if (node?.exitCode === null) node.kill(); await exit
 test("real RubikCoin node: matured rewards, pending transfer, confirmation, unknown address and offline recovery", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto("/wallet");
+  expect((await page.request.post("/api/wallet/transfer", {data:{action:"prepare"}})).status()).toBe(403);
+  expect((await page.request.post("/api/wallet/transfer", {headers:{Origin:"https://unrelated.invalid"},data:{action:"prepare"}})).status()).toBe(403);
   await expect(page.getByText("Данные подключённого узла", {exact:true})).toBeVisible();
   await expect(page.getByRole("button", {name:"Открыть демоадрес"})).toHaveCount(0);
   await page.locator("#watch-address").fill(miner);
@@ -52,7 +54,25 @@ test("real RubikCoin node: matured rewards, pending transfer, confirmation, unkn
   const key = createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),Buffer.alloc(32,1)]),format:"der",type:"pkcs8"});
   const le = (n: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(n); return b; };
   const bytes = Buffer.concat([Buffer.from("rubik/tx/v1"),le(2026110301n),Buffer.from(miner,"hex"),Buffer.from(recipient,"hex"),le(123456789n),le(1n),le(BigInt(account.nonce))]);
-  await rpc("/v1/transactions", {chain_id:"2026110301",sender:miner,recipient,amount:"123456789",fee:"1",nonce:account.nonce,signature:sign(null,bytes,key).toString("hex")});
+  await page.getByRole("button", {name:"Подготовить перевод",exact:true}).click();
+  await page.locator("#live-recipient").fill(recipient);
+  await page.locator("#live-amount").fill("1.23456789");
+  await page.getByRole("button", {name:"Проверить и подготовить"}).click();
+  await expect(page.getByRole("button", {name:"Скачать request.json"})).toBeVisible();
+  await page.locator("#signed-file").setInputFiles({name:"private.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({private_key:"never transmit"}))});
+  await expect(page.locator(".w-transfer [role=alert]")).toContainText("Не загружайте");
+  const signedFile = {chain_id:"2026110301",sender:miner,recipient,amount:"123456789",fee:"1",nonce:account.nonce,signature:sign(null,bytes,key).toString("hex")};
+  await page.locator("#signed-file").setInputFiles({name:"signed.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(signedFile))});
+  await expect(page.getByText(/Подпись проверена/)).toBeVisible();
+  for (const [name,width] of [["desktop",1440],["mobile",390]] as const) {
+    await page.setViewportSize({width,height:1000});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+    await page.screenshot({path:`test-results/wallet-send-${name}.png`,fullPage:true});
+  }
+  await page.getByRole("button", {name:"Подтвердить и отправить"}).click();
+  await expect(page.getByText("Узел принял перевод в mempool. Это ещё не подтверждение.")).toBeVisible();
+  await page.getByRole("button", {name:"Закрыть подготовку"}).click();
   await page.getByRole("button", {name:"Обновить данные",exact:true}).click();
   await expect(page.locator("tbody")).toContainText("Ожидает");
   await expect(page.locator(".w-balance")).toHaveText(amount(account.balance));

@@ -1,9 +1,10 @@
-# RubickWallet: live read-only integration
+# RubickWallet: live data and local signing
 
 `/wallet` reads a public address from a RubikCoin node through `GET /api/wallet`.
 The browser never receives a node origin, operator token or private key. The proxy
-uses only the trusted server-side `RUBIK_NODE_URL` and fixed read-only `/v1/` paths.
-There are no signing or transaction-submission methods in this integration.
+uses only the trusted server-side `RUBIK_NODE_URL`. Reading is always available;
+preparation and signed-transaction submission are enabled explicitly as below.
+Private keys are never imported or generated in the browser.
 
 ## Run against RubikCoin
 
@@ -64,8 +65,54 @@ works; the wallet does not assume fixed difficulty or manufacture timestamps.
   address is explicitly identified. The address/QR is public information only and
   does not demonstrate ownership. Check the intended network before receiving funds.
 
-The existing demo-only transfer review remains available in demo mode. Live
-preparation, CLI signing and submission are a separate next milestone.
+## Prepare, sign locally, submit
+
+Set `$env:RUBIK_WALLET_ORIGIN = 'http://localhost:3000'` in the Next.js server's
+PowerShell window and restart it. This must exactly match the browser origin
+(including hostname and port). Without it, transfer actions are disabled.
+Use the loopback-bound startup command above. Origin/Host checks prevent browser
+cross-site requests; they are not authentication for a public deployment.
+
+1. Watch the public address of your own CLI wallet and choose **Подготовить перевод**.
+   Enter the recipient, coin amount and positive fee (minimum 0.00000001).
+2. Review every field and download `request.json`. The server reads fresh balance,
+   chain/genesis and nonce. Pending outgoing transfers or a truncated mempool block
+   preparation conservatively; no complete reservation index is implied.
+3. From the repository root, run:
+
+   ```powershell
+   cargo run --locked -p rubik-wallet -- sign-request "wallet.rubik-wallet" "request.json" "signed.json"
+   ```
+
+   Substitute actual paths. Check the CLI's printed recipient, atomic-unit amount,
+   fee and network before entering your password. The command checks that the
+   request sender matches the encrypted wallet and never overwrites an output file.
+4. Upload only `signed.json`. Key-file objects are rejected in the browser before
+   transmission. The server checks exact request fields, Ed25519 signature and ID.
+   Upload/inspection does not broadcast the transfer.
+5. Choose **Подтвердить и отправить**. The server rechecks network, balance, nonce
+   and pending transfers. It checks the transaction ID for prior acceptance before
+   attempting a single POST to the node. A matching 202 receipt means **pending**,
+   not confirmed. Use the transaction link to inspect confirmations.
+
+A timeout, malformed receipt or uncertain upstream response produces **unknown
+outcome**, not automatic retry. Keep the signed file and check its ID before
+resubmission. A preflight failure reports the error without broadcasting. Reads and
+submission are not atomic; the node remains authoritative for nonce and balance.
+The UI pauses refresh/address changes during preparation, and never increments
+balances optimistically. Demo mode still cannot submit.
+
+The unsigned request contains format, genesis, chain_id, sender, recipient, amount,
+fee and nonce. Money/nonce use u64 decimal strings. **Genesis is context only**:
+protocol v1 signatures bind chain ID but not genesis. The website checks genesis
+before sending; the CLI cannot cryptographically bind it without a protocol change.
+Do not reuse chain IDs for incompatible networks or sign based on unverified site
+claims. Inspect the intended recipient and amounts in the independent CLI display.
+
+For a new owned test address use `rubik-wallet create` (see the
+[CLI guide](../../docs/wallet.md)), configure a test miner to that public address,
+and wait for reward maturity. The example miner above uses a public fixture, not
+a private wallet to hold valuable assets.
 
 ## Verification
 
@@ -79,7 +126,7 @@ npx playwright test --config playwright.wallet-live.config.ts
 ```
 
 The live test starts an isolated temporary RubikCoin node on 42141 and a production
-Next.js server on 3101. It mines rewards past maturity, submits a transfer signed
+Next.js server on 3101. It mines rewards past maturity, prepares and submits via the browser a transfer signed
 with the public fixture seed in the test process, checks pending/confirmed views,
 unknown accounts, error recovery, desktop/mobile overflow and axe results. It stops
 its own processes afterwards. No user keys or existing chain databases are used.

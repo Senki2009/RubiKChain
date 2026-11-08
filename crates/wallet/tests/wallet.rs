@@ -4,6 +4,45 @@ use serde_json::Value;
 
 const PASSWORD: &[u8] = b"test-only passphrase for CI";
 
+#[test]
+fn unsigned_requests_validate_context_and_sign_only_with_expected_wallet() {
+    let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
+    let mut request = rubik_wallet::TransferRequest {
+        format: "rubik-transfer-request-v1".into(),
+        genesis: "ab".repeat(32),
+        chain_id: "2026110301".into(),
+        sender: hex::encode(key.verifying_key().to_bytes()),
+        recipient: "bb".repeat(32),
+        amount: "123456789".into(),
+        fee: "1".into(),
+        nonce: "0".into(),
+    };
+    let signed = request.sign(&key).unwrap();
+    assert_eq!(
+        signed.transaction().unwrap(),
+        Transaction::sign(&key, 2026110301, [0xbb; 32], 123456789, 1, 0)
+    );
+    assert!(request
+        .sign(&ed25519_dalek::SigningKey::from_bytes(&[2; 32]))
+        .is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("request.json");
+    std::fs::write(&path, serde_json::to_vec(&request).unwrap()).unwrap();
+    assert!(rubik_wallet::TransferRequest::load(&path).is_ok());
+    let mut value = serde_json::to_value(&request).unwrap();
+    value["private_key"] = serde_json::json!("not allowed");
+    std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(rubik_wallet::TransferRequest::load(&path).is_err());
+    request.amount = u64::MAX.to_string();
+    assert!(request.validate().is_err());
+    request.amount = "1".into();
+    request.fee = "0".into();
+    assert!(request.validate().is_err());
+    request.fee = "1".into();
+    request.genesis = "invalid".into();
+    assert!(request.validate().is_err());
+}
+
 fn mock_responses(bodies: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<()>) {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

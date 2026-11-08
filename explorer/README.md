@@ -187,5 +187,6 @@ by the wallet; its fees-only behavior described above is unchanged. RubikCoin
 genesis has the separate subsidy/maturity policy implemented in the Rust core.
 
 `RUBIK_WALLET_MODE=demo` keeps the synthetic adapter and transfer-form demonstration
-separate. Live signing and submission are not enabled. See
+separate. Set `RUBIK_WALLET_ORIGIN` to enable preparation and submission of files
+signed locally with `rubik-wallet sign-request`; keys remain in the CLI. See
 [wallet setup, semantics and tests](docs/wallet.md).

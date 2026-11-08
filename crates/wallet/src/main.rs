@@ -1,11 +1,12 @@
 use rubik_core::Transaction;
 use rubik_wallet::{
     address, client::NodeClient, decimal, write_new, KeyFile, Result, SignedTransfer,
+    TransferRequest,
 };
 use std::path::Path;
 use zeroize::Zeroizing;
 
-const USAGE:&str="rubik-wallet create <wallet.rubik-wallet>\n  address <wallet.rubik-wallet>\n  balance <node-url> <address>\n  sign <wallet> <chain-id> <recipient> <amount> <fee> <nonce> <signed.json>\n  inspect <signed.json>\n  send <node-url> <signed.json>\n  status <node-url> <transaction-id>";
+const USAGE:&str="rubik-wallet create <wallet.rubik-wallet>\n  address <wallet.rubik-wallet>\n  balance <node-url> <address>\n  sign <wallet> <chain-id> <recipient> <amount> <fee> <nonce> <signed.json>\n  sign-request <wallet> <request.json> <signed.json>\n  inspect <signed.json>\n  send <node-url> <signed.json>\n  status <node-url> <transaction-id>";
 fn password(prompt: &str) -> Result<Zeroizing<String>> {
     Ok(Zeroizing::new(rpassword::prompt_password(prompt)?))
 }
@@ -77,6 +78,26 @@ fn run() -> Result<()> {
             write_new(Path::new(output), &serde_json::to_vec_pretty(&signed)?)?;
             println!("{}", hex::encode(tx.id()));
             eprintln!("Signed locally, not broadcast. The signed file authorizes this transfer on its chain.");
+        }
+        ["sign-request", file, request, output] => {
+            let request = TransferRequest::load(Path::new(request))?;
+            if Path::new(output).exists() {
+                return Err("output already exists".into());
+            }
+            let wallet = KeyFile::load(Path::new(file))?;
+            if wallet.public_address()? != address(&request.sender)? {
+                return Err("request sender does not match wallet".into());
+            }
+            eprintln!(
+                "Review request (amount and fee are atomic units):\n{}",
+                serde_json::to_string_pretty(&request)?
+            );
+            eprintln!("Genesis is context only: tx/v1 signs chain ID, not genesis. Verify recipient, amounts and intended network independently.");
+            let secret = password("Wallet password to sign this transfer: ")?;
+            let signed = request.sign(&wallet.unlock(secret.as_bytes())?)?;
+            write_new(Path::new(output), &serde_json::to_vec_pretty(&signed)?)?;
+            println!("{}", hex::encode(signed.transaction()?.id()));
+            eprintln!("Signed locally, not broadcast.");
         }
         ["inspect", file] => {
             let signed = SignedTransfer::load(Path::new(file))?;

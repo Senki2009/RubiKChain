@@ -11,5 +11,5 @@ export const metadata: Metadata = {
 };
 
 export default function WalletPage() {
-  return <Wallet demo={process.env.RUBIK_WALLET_MODE === "demo"} />;
+  return <Wallet demo={process.env.RUBIK_WALLET_MODE === "demo"} transferEnabled={!!process.env.RUBIK_WALLET_ORIGIN} />;
 }
