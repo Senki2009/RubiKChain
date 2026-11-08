@@ -176,3 +176,16 @@ This budget is neither measured hashrate nor a CPU percentage. Stop keeps networ
 sync running. A timeout means unknown outcome: check state before retrying.
 GPU mining and mining pools are not implemented. Current rewards are transaction
 fees only; empty blocks earn zero and there is no block subsidy.
+
+### RubickWallet
+
+`/wallet` now supports live read-only RubikCoin balances, locked mining rewards,
+paginated confirmed history and an explicitly bounded pending-transfer sample.
+Set `RUBIK_WALLET_MODE=live` and point `RUBIK_NODE_URL` at a `rubik_coin_v1` node.
+The default legacy `npm run local` fixture does not issue RubikCoin and is rejected
+by the wallet; its fees-only behavior described above is unchanged. RubikCoin
+genesis has the separate subsidy/maturity policy implemented in the Rust core.
+
+`RUBIK_WALLET_MODE=demo` keeps the synthetic adapter and transfer-form demonstration
+separate. Live signing and submission are not enabled. See
+[wallet setup, semantics and tests](docs/wallet.md).
