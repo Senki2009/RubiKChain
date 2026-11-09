@@ -41,11 +41,11 @@ test("dashboard, search, pagination, details, clipboard and accessibility", asyn
     page.getByRole("heading", { name: "Signed transfer" }),
   ).toBeVisible();
   await expect(
-    page.getByText("18,446,744,073,709,500,000", { exact: true }),
+    page.getByText("18,446,744,073,709,500,000 base units", { exact: true }),
   ).toBeVisible();
   await page.locator('main a[href^="/explorer/address/"]').first().click();
   await expect(
-    page.getByText("18,446,744,073,709,551,615", { exact: true }),
+    page.getByText("18,446,744,073,709,551,615 base units", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Confirmed transfer history" }),
@@ -174,11 +174,12 @@ test("desktop and mobile screenshots, overflow and accessibility", async ({
     await expect(
       page.getByText("4 transfers in this sample", { exact: true }),
     ).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
+    const overflow = await page.evaluate(() => ({
+      ok: document.documentElement.scrollWidth <= innerWidth,
+      width: innerWidth, actual: document.documentElement.scrollWidth,
+      elements: Array.from(document.querySelectorAll("body *")).filter(el => el.getBoundingClientRect().right > innerWidth + 1).slice(0, 12).map(el => ({tag:el.tagName, text:el.textContent?.slice(0,80), parent:el.parentElement?.className, cls:el.className, right:el.getBoundingClientRect().right})),
+    }));
+    expect(overflow.ok, JSON.stringify(overflow)).toBe(true);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.screenshot({
       path: `docs/screenshots/${name}.png`,

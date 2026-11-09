@@ -111,6 +111,8 @@ export const BlockTable = memo(function BlockTable({ blocks }: { blocks: BlockSu
     />
   );
 });
+import { Amount } from "@/components/network";
+
 export function TransferTable({ transfers, caption = "Transfers included in observed blocks; open a transaction to check current confirmation status" }: { transfers: Transfer[]; caption?: string }) {
   const columns = useMemo<ColumnDef<Transfer>[]>(
     () => [
@@ -135,13 +137,13 @@ export function TransferTable({ transfers, caption = "Transfers included in obse
       },
       {
         accessorKey: "amount",
-        header: "Amount · base units",
-        cell: ({ row }) => formatUnits(row.original.amount),
+        header: "Amount",
+        cell: ({ row }) => <Amount value={row.original.amount} chainId={row.original.chain_id} />,
       },
       {
         accessorKey: "fee",
         header: "Fee",
-        cell: ({ row }) => formatUnits(row.original.fee),
+        cell: ({ row }) => <Amount value={row.original.fee} chainId={row.original.chain_id} />,
       },
     ],
     [],

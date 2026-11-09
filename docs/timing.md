@@ -83,9 +83,10 @@ The older `difficulty_bits` field remains the **initial genesis setting** in tim
 mode: it is not the current difficulty. Consumers must use next_target/next_work.
 Timed block reads add a decimal-string `timestamp`; legacy reads omit it.
 
-The default local website launcher still uses the untimed fixture chain. Its old
-fixed-difficulty labels and timestamp-unavailable UI have not been adapted for timed
-networks. Use the API for this milestone; monetary and timing UI is the next stage.
+The default local website launcher still uses the untimed fixture chain. RubikScan
+and the mining panel now read timing policy, exact next-block target/work and
+monetary metadata. Timed block detail shows Unix seconds. The chart remains
+height-based; no hashrate or time-series throughput is inferred.
 
 ## Start a new timed RubikCoin testnet (PowerShell)
 

@@ -6,6 +6,7 @@ import {
   QueryClient,
   QueryClientProvider,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import {
   ArrowDown,
@@ -33,6 +34,8 @@ import {
 } from "@/lib/mining";
 import type { Status } from "@/lib/node-api";
 import { MiningControl } from "./control";
+
+import { NetworkPanel } from "@/components/network";
 
 const docs = "https://github.com/Senki2009/RubiKChain/blob/main/docs/api.md";
 type Props = { demo: boolean; initialAddress: string };
@@ -65,6 +68,7 @@ function Skeleton() {
   return <span className="m-skeleton" aria-label="Loading data" />;
 }
 function Dashboard({ demo, initialAddress }: Props) {
+  const queryClient = useQueryClient();
   const [auto, setAuto] = useState(true);
   const [dark, setDark] = useState(false);
   const [address, setAddress] = useState(initialAddress);
@@ -154,6 +158,7 @@ function Dashboard({ demo, initialAddress }: Props) {
     }
   };
   const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["node", "network", "mining"] });
     void status.refetch();
     void blocks.refetch();
   };
@@ -309,10 +314,10 @@ function Dashboard({ demo, initialAddress }: Props) {
                 <div>
                   <dt>Mining difficulty</dt>
                   <dd>
-                    {metric(data ? `${data.difficulty_bits} bits` : undefined)}
+                    {metric(data ? data.difficulty_policy === "epoch_60_v1" ? `${data.next_work} work / block` : `${data.difficulty_bits} initial bits` : undefined)}
                   </dd>
                   <dd className="m-fact-note">
-                    Fixed difficulty · SHA-256 PoW
+                    {data?.difficulty_policy === "epoch_60_v1" ? "Retargeted · SHA-256 PoW" : data?.difficulty_policy === "fixed" ? "Fixed difficulty · SHA-256 PoW" : "Difficulty policy not reported"}
                   </dd>
                 </div>
                 <div>
@@ -324,6 +329,7 @@ function Dashboard({ demo, initialAddress }: Props) {
                 </div>
               </dl>
             </div>
+            <NetworkPanel scope="mining" interval={auto ? POLL_MS : false} />
             <div className="m-miner">
               <div>
                 <h2>Miner address</h2>
@@ -458,7 +464,7 @@ function Dashboard({ demo, initialAddress }: Props) {
               <table>
                 <caption className="m-sr-only">
                   Canonical block observations. Sorting applies only to this
-                  loaded page. Timestamps are not supplied by the node.
+                  loaded page. Timestamps appear only for timed networks.
                 </caption>
                 <thead>
                   <tr>
@@ -482,7 +488,7 @@ function Dashboard({ demo, initialAddress }: Props) {
                       </button>
                     </th>
                     <th>Block hash</th>
-                    <th>Timestamp</th>
+                    <th>Timestamp · Unix seconds</th>
                     <th>Miner address</th>
                     <th
                       aria-sort={
@@ -555,10 +561,10 @@ function Dashboard({ demo, initialAddress }: Props) {
                           <Hash value={block.id} />
                         </td>
                         <td
-                          className="m-unavailable"
-                          title="The current node API does not provide block timestamps"
+                          className={block.timestamp === undefined ? "m-unavailable" : undefined}
+                          title="Unix seconds, when present in the block header"
                         >
-                          Not available
+                          {block.timestamp ?? "Not present"}
                         </td>
                         <td>
                           <Hash value={block.miner} address />
@@ -571,7 +577,7 @@ function Dashboard({ demo, initialAddress }: Props) {
               </table>
             </div>
             <div className="m-pagination">
-              <p>Sorted within this page · Timestamps not provided by API</p>
+              <p>Sorted within this page · Timestamps depend on the genesis policy</p>
               <div>
                 <button onClick={() => setCursors([""])} disabled={!cursor}>
                   Latest

@@ -1,3 +1,4 @@
+import { readNetwork } from "@/lib/network";
 import { NextRequest, NextResponse } from "next/server";
 import {
   request,
@@ -19,6 +20,12 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
   const resource = params.get("resource");
+  if (resource === "network") {
+    const demo = process.env.RUBIK_EXPLORER_MODE === "demo";
+    const result = await readNetwork({ signal: req.signal, ...(demo ? { fetcher: async (url) => Response.json(demoRead(new URL(String(url)).pathname)) } : {}) });
+    return NextResponse.json({ ...result, mode: demo ? "demo" : "live" }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   const id = params.get("id") ?? "";
   const before = params.get("before");
   let path: string;

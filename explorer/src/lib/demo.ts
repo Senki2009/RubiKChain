@@ -38,6 +38,7 @@ const blocks = Array.from({ length: 24 }, (_, i) => {
 });
 export function demoRead(path: string): unknown | null {
   const url = new URL(path, "http://demo.local");
+  if (url.pathname === "/v1/monetary") return { ...snapshot, policy: "legacy_fees_only", asset: null, decimals: null, next_subsidy: "0" };
   if (url.pathname === "/v1/mempool") return { ...snapshot, items: transfers(25), total: 1, bytes: "512", truncated: false };
   if (url.pathname === "/v1/status")
     return {
@@ -48,6 +49,7 @@ export function demoRead(path: string): unknown | null {
       chainwork: "384",
       state_root: hex(3024),
       difficulty_bits: 4,
+      initial_difficulty_bits: 4, difficulty_policy: "fixed", next_target: "0" + "f".repeat(63), next_work: "16", last_timestamp: null, target_block_seconds: null,
       pending: 1,
       peers: 2,
     };

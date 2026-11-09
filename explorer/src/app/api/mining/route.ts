@@ -1,3 +1,4 @@
+import { readNetwork } from "@/lib/network";
 import { NextRequest, NextResponse } from "next/server";
 import { isHeight, parsePage, parseStatus, request } from "@/lib/node-api";
 import { miningDemoRead } from "@/lib/mining-demo";
@@ -5,6 +6,12 @@ import { miningDemoRead } from "@/lib/mining-demo";
 export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const resource = req.nextUrl.searchParams.get("resource");
+  if (resource === "network") {
+    const demo = process.env.RUBIK_MINING_MODE === "demo";
+    const result = await readNetwork({ signal: req.signal, ...(demo ? { fetcher: async (url) => Response.json(miningDemoRead(new URL(String(url)).pathname)) } : {}) });
+    return NextResponse.json({ ...result, mode: demo ? "demo" : "live" }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   const before = req.nextUrl.searchParams.get("before");
   const mode = process.env.RUBIK_MINING_MODE === "demo" ? "demo" : "live";
   const reply = (body: unknown, status = 200) =>

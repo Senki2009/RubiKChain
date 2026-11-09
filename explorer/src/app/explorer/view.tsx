@@ -18,6 +18,8 @@ import { formatUnits, parseSearch } from "@/lib/format";
 import { Fields, HashValue, Notice, Loading } from "./ui";
 import { BlockTable, TransferTable } from "./tables";
 
+import { Amount, NetworkPanel } from "@/components/network";
+
 const Activity = dynamic(() => import("./activity"), {
   ssr: false,
   loading: () => <p>Loading block chart…</p>,
@@ -225,6 +227,7 @@ export function ExplorerView({ kind, id = "" }: { kind: Kind; id?: string }) {
           </div>
         </div>
       </div>
+      <NetworkPanel interval={interval} />
       {notice && (
         <div className="scan-update" role="status">
           {notice}
@@ -284,8 +287,7 @@ export function ExplorerView({ kind, id = "" }: { kind: Kind; id?: string }) {
                 {page
                   ? `${page.items.length} observed blocks`
                   : "No block sample"}{" "}
-                · Heights on the horizontal axis. Timestamps are not in protocol
-                v1.
+                · Heights on the horizontal axis; this is not a time-based chart.
               </p>
             </section>
             <section className="scan-protocol">
@@ -301,7 +303,7 @@ export function ExplorerView({ kind, id = "" }: { kind: Kind; id?: string }) {
                 </div>
                 <div>
                   <dt>Block interval / throughput</dt>
-                  <dd>No timestamps</dd>
+                  <dd>Not calculated</dd>
                 </div>
                 <div>
                   <dt>Validators</dt>
@@ -507,6 +509,7 @@ function RecordDetail({ record, interval }: { record: Block | Account | Transact
         <Fields
           rows={[
             ["Block hash", <HashValue key="id" value={record.id} full />],
+            ["Timestamp · Unix seconds", record.timestamp ?? "Not present in this network"],
             [
               "Parent hash",
               <HashValue
@@ -588,7 +591,8 @@ function RecordDetail({ record, interval }: { record: Block | Account | Transact
         <Fields
           rows={[
             ["Address", <HashValue key="a" value={record.address} full />],
-            ["Balance · base units", formatUnits(record.balance)],
+            ["Confirmed balance", <Amount key="balance" value={record.balance} tip={record.tip} />],
+            ["Locked mining rewards", record.locked_rewards === undefined ? "Not reported" : <Amount key="locked" value={record.locked_rewards} tip={record.tip} />],
             ["Next nonce", formatUnits(record.nonce)],
             [
               "Account state",
@@ -625,8 +629,8 @@ function RecordDetail({ record, interval }: { record: Block | Account | Transact
             "Recipient",
             <HashValue key="r" value={tx.recipient} kind="address" full />,
           ],
-          ["Amount · base units", formatUnits(tx.amount)],
-          ["Fee · base units", formatUnits(tx.fee)],
+          ["Amount", <Amount key="amount" value={tx.amount} chainId={tx.chain_id} />],
+          ["Fee", <Amount key="fee" value={tx.fee} chainId={tx.chain_id} />],
           ["Nonce", formatUnits(tx.nonce)],
           ["Chain ID", tx.chain_id],
           [

@@ -4,7 +4,7 @@ export default function Page() {
     <section className="scan-section consensus-page">
       <h1>Work, verified.</h1>
       <p className="scan-lead">
-        RubikChain uses fixed-difficulty SHA-256 Proof-of-Work.
+        RubikChain uses SHA-256 Proof-of-Work.
       </p>
       <div className="scan-notice">
         <h2>No validator set</h2>

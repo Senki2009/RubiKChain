@@ -13,7 +13,7 @@ on connection failure. Restart Next.js after changing environment variables.
 Optionally set `RUBIK_MINER_ADDRESS` to a public address, or enter one in the panel.
 This is an observation filter, not proof of address ownership. Block pages contain
 at most ten records; matches are restricted to the loaded page. All-time miner
-counts, block timestamps and node version are unavailable in the current API.
+counts and node version are unavailable. Timed networks expose block timestamps.
 Polling runs every 12 seconds while the tab is active, with pause and manual
 refresh. Historical pages do not auto-refresh. Failed reads retain the previous
 successful data with an explicit stale notice. The observation log lasts for the
@@ -132,8 +132,8 @@ Automated axe checks supplement manual keyboard/visual inspection, not certify i
 
 ## Limitations and roadmap
 
-There are no API timestamps, token decimal metadata, block byte sizes, protocol
-version field, global confirmed-transfer count, time-based statistics, validator
+There are no block byte sizes, protocol version field, global confirmed-transfer
+count, time-based statistics, validator
 set, or streaming events. These are documented in the
 [API contract](docs/api-contract.md), including proposed future contracts. The
 chart is indexed by block height, never labeled as transactions over time.
@@ -146,8 +146,7 @@ blocks on the displayed page, not the whole chain or mempool. The address balanc
 does not include pending transfers. There is no wallet, private-key flow or write API.
 
 Future work: pinned snapshot
-reads, explicit protocol metadata, backend-derived time statistics if timestamps
-are introduced, event streaming with sequence/reorg semantics, and independent
+reads, backend-derived time statistics for timed networks, event streaming with sequence/reorg semantics, and independent
 cryptographic verification. Core changes require coordination with its owner.
 
 [Architecture](docs/architecture.md) · [Design direction](docs/design-direction.md)
@@ -190,3 +189,24 @@ genesis has the separate subsidy/maturity policy implemented in the Rust core.
 separate. Set `RUBIK_WALLET_ORIGIN` to enable preparation and submission of files
 signed locally with `rubik-wallet sign-request`; keys remain in the CLI. See
 [wallet setup, semantics and tests](docs/wallet.md).
+
+
+### Monetary and difficulty metadata
+
+RubikScan and `/mining` read `resource=network` through their own proxy/mode. This
+combines `/v1/status` and `/v1/monetary` only when tip/height agree, retries one
+moving-tip observation and otherwise shows an unavailable state. Network totals
+include minted supply, the 42-million cap, locked rewards and next-block subsidy
+excluding fees. These are network totals, not a selected miner's earnings.
+
+Amounts use exact integer arithmetic and eight fractional digits only for verified
+`rubik_coin_v1` metadata matching a transfer's chain ID or an account observation's
+tip. Missing/mismatched metadata retains explicitly labeled base units, including
+on older history/account snapshots. Hovering an amount exposes the original atomic
+value. Legacy demo fixtures remain fees-only; there is no fabricated RubikCoin demo
+supply. Metadata errors do not become zero balances or zero emission.
+
+Mining distinguishes fixed and epoch-retarget policies. Timed mode reports exact
+next-block work/target, not initial difficulty bits as current difficulty. Block
+detail shows a timestamp only when reported. Older nodes without policy fields
+show an explicit unknown policy. A 60-second target is not measured block time.

@@ -99,5 +99,17 @@ test("real RubikCoin node: matured rewards, pending transfer, confirmation, unkn
   await page.unroute("**/api/wallet?**");
   await page.getByRole("button", {name:"Обновить данные",exact:true}).first().click();
   await expect(page.locator(".w-balance")).toHaveText("0.00000000");
+  await page.goto(`/explorer/address/${recipient}`);
+  await expect(page.getByText("1.23456789 RubikCoin", {exact:true}).first()).toBeVisible();
+  await expect(page.getByText("42,000,000.00000000 RubikCoin", {exact:true})).toBeVisible();
+  await page.goto("/mining");
+  await expect(page.getByText("RubikCoin · test network · 8 decimals", {exact:true})).toBeVisible();
+  await expect(page.getByText("10.00000000 RubikCoin", {exact:true})).toBeVisible();
+  for (const [name,width] of [["desktop",1440],["mobile",390]] as const) {
+    await page.setViewportSize({width,height:1000});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+    await page.screenshot({path:`test-results/coin-mining-${name}.png`,fullPage:true});
+  }
   expect(errors).toEqual([]);
 });

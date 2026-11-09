@@ -10,6 +10,12 @@ export type Result<T> =
 type RecordValue = Record<string, unknown>;
 export type Snapshot = { tip: string; tip_height: string };
 export type Status = {
+  initial_difficulty_bits?: number;
+  difficulty_policy?: "fixed" | "epoch_60_v1";
+  next_target?: string;
+  next_work?: string;
+  last_timestamp?: string | null;
+  target_block_seconds?: number | null;
   chain_id: string;
   genesis: string;
   height: string;
@@ -31,6 +37,7 @@ export type Transfer = {
   signature: string;
 };
 export type BlockSummary = {
+  timestamp?: string;
   id: string;
   height: string;
   parent: string;
@@ -49,6 +56,7 @@ export type BlockPage = Snapshot & {
   next_before: string | null;
 };
 export type Account = Snapshot & {
+  locked_rewards?: string;
   address: string;
   exists: boolean;
   balance: string;
@@ -110,7 +118,16 @@ function array<T>(value: unknown, max: number, parse: (v: unknown) => T): T[] {
 }
 export function parseStatus(value: unknown): Status {
   const v = object(value);
+  let timing: Partial<Status> = {};
+  if (v.difficulty_policy !== undefined) {
+    const policy = z.enum(["fixed", "epoch_60_v1"]).parse(v.difficulty_policy);
+    const target = hash(v.next_target), work = integer(v.next_work, U128);
+    if (BigInt(work) !== (1n << 256n) / (BigInt(`0x${target}`) + 1n)) throw new Error("Invalid target/work");
+    if (v.initial_difficulty_bits !== v.difficulty_bits || (policy === "fixed" ? v.last_timestamp !== null || v.target_block_seconds !== null : v.target_block_seconds !== 60)) throw new Error("Invalid timing policy");
+    timing = { initial_difficulty_bits: count(v.initial_difficulty_bits, 24), difficulty_policy: policy, next_target: target, next_work: work, last_timestamp: policy === "fixed" ? null : integer(v.last_timestamp), target_block_seconds: policy === "fixed" ? null : 60 };
+  }
   return {
+    ...timing,
     chain_id: integer(v.chain_id),
     genesis: hash(v.genesis),
     height: integer(v.height),
@@ -145,6 +162,7 @@ function summary(value: unknown): BlockSummary {
   return {
     id: hash(v.id),
     height: integer(v.height),
+    ...(v.timestamp !== undefined ? { timestamp: integer(v.timestamp) } : {}),
     parent: hash(v.parent),
     miner: hash(v.miner),
     nonce: integer(v.nonce),
@@ -195,6 +213,7 @@ export function parseAccount(value: unknown): Account {
   const v = object(value);
   return {
     ...snapshot(v),
+    ...(v.locked_rewards !== undefined ? { locked_rewards: integer(v.locked_rewards) } : {}),
     address: hash(v.address),
     exists: bool(v.exists),
     balance: integer(v.balance),
