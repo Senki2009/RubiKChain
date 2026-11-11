@@ -5,6 +5,58 @@ use serde_json::Value;
 const PASSWORD: &[u8] = b"test-only passphrase for CI";
 
 #[test]
+fn cli_creation_from_stdin_preserves_password_and_never_overwrites() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("stdin.rubik-wallet");
+    let create = |path: &std::path::Path, password: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_rubik-wallet"))
+            .arg("create")
+            .arg(path)
+            .arg("--password-stdin")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(password).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let password = b"test-only exact password with newline\n";
+    let output = create(&file, password);
+    assert!(output.status.success());
+    let wallet = KeyFile::load(&file).unwrap();
+    assert!(wallet.unlock(password).is_ok());
+    assert!(wallet
+        .unlock(b"test-only exact password with newline")
+        .is_err());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        hex::encode(wallet.public_address().unwrap())
+    );
+    let original = std::fs::read(&file).unwrap();
+    let existing = Command::new(env!("CARGO_BIN_EXE_rubik-wallet"))
+        .arg("create")
+        .arg(&file)
+        .arg("--password-stdin")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!existing.status.success());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    for (name, input) in [
+        ("short", b"short".as_slice()),
+        ("long", &[b'a'; 1025]),
+        ("invalid", &[0xff; 12]),
+    ] {
+        let path = dir.path().join(name);
+        assert!(!create(&path, input).status.success());
+        assert!(!path.exists());
+    }
+}
+
+#[test]
 fn unsigned_requests_validate_context_and_sign_only_with_expected_wallet() {
     let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
     let mut request = rubik_wallet::TransferRequest {

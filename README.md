@@ -41,6 +41,9 @@ node. Open [mining](http://localhost:3000/mining) to start mining;
 [RubikScan](http://localhost:3000/explorer) and the [wallet](http://localhost:3000/wallet)
 read the same chain. Mining starts paused on every launch. The console prints the
 public fixture address to watch in the wallet; it is not a private wallet.
+On Windows, run `./scripts/setup-local-wallet.ps1` from the repository root while
+the stack is stopped to replace the reward address with your own encrypted test
+wallet. The launcher then reads that persisted address. [Storage and backup →](docs/wallet.md)
 Rewards unlock after 100 blocks. This preset uses fixed difficulty, not timed consensus.
 
 Ports `3000`, `41021` and `42021` must be free. Ctrl+C stops the stack and preserves

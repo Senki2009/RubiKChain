@@ -39,8 +39,11 @@ using **http://localhost:3000** so the mining and wallet origin checks match.
 All three modes are forced to live; no `.env.local` edit is needed.
 
 Mining starts paused; start it explicitly on `/mining`. The printed watch address
-is the public fixture miner from `examples/rubikcoin-testnet.json`, not a secret
-wallet. Paste it into `/wallet` to see rewards, initially locked for 100 blocks.
+comes from the persisted node configuration. By default it is the public fixture
+miner from `examples/rubikcoin-testnet.json`, not a secret wallet. On Windows,
+stop the stack and run `../scripts/setup-local-wallet.ps1` to create and connect
+your own local test wallet; see [key storage and backup](../docs/wallet.md).
+Paste the printed address into `/wallet` to see rewards, initially locked for 100 blocks.
 The local preset uses fixed difficulty. It does not create a private key or sign
 transfers; signing still happens with the CLI wallet and submission requires the
 existing explicit review flow.

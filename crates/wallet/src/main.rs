@@ -3,10 +3,11 @@ use rubik_wallet::{
     address, client::NodeClient, decimal, write_new, KeyFile, Result, SignedTransfer,
     TransferRequest,
 };
+use std::io::Read;
 use std::path::Path;
 use zeroize::Zeroizing;
 
-const USAGE:&str="rubik-wallet create <wallet.rubik-wallet>\n  address <wallet.rubik-wallet>\n  balance <node-url> <address>\n  sign <wallet> <chain-id> <recipient> <amount> <fee> <nonce> <signed.json>\n  sign-request <wallet> <request.json> <signed.json>\n  inspect <signed.json>\n  send <node-url> <signed.json>\n  status <node-url> <transaction-id>";
+const USAGE:&str="rubik-wallet create <wallet.rubik-wallet> [--password-stdin]\n  address <wallet.rubik-wallet>\n  balance <node-url> <address>\n  sign <wallet> <chain-id> <recipient> <amount> <fee> <nonce> <signed.json>\n  sign-request <wallet> <request.json> <signed.json>\n  inspect <signed.json>\n  send <node-url> <signed.json>\n  status <node-url> <transaction-id>";
 fn password(prompt: &str) -> Result<Zeroizing<String>> {
     Ok(Zeroizing::new(rpassword::prompt_password(prompt)?))
 }
@@ -20,6 +21,19 @@ fn run() -> Result<()> {
     {
         ["--help"] | ["help"] => {
             println!("{USAGE}");
+        }
+        ["create", file, "--password-stdin"] => {
+            if Path::new(file).exists() {
+                return Err("destination already exists".into());
+            }
+            // Exact UTF-8 bytes, no trimming. Never accept passwords in argv or logs.
+            let mut secret = Zeroizing::new(Vec::new());
+            std::io::stdin().take(1025).read_to_end(&mut secret)?;
+            std::str::from_utf8(&secret)?;
+            let wallet = KeyFile::generate(&secret)?;
+            wallet.unlock(&secret)?;
+            wallet.save_new(Path::new(file))?;
+            println!("{}", hex::encode(wallet.public_address()?));
         }
         ["create", file] => {
             if Path::new(file).exists() {

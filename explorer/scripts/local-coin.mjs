@@ -90,7 +90,9 @@ try {
   assert.equal(config.genesis.monetary_policy, 'rubik_coin_v1');
   assert.equal(config.api.listen, '127.0.0.1:42021');
   assert.equal(config.network.listen, '/ip4/127.0.0.1/tcp/41021');
-  assert.equal(Buffer.from(config.miner).toString('hex'), spec.miner);
+  spec.miner = Buffer.from(config.miner).toString('hex');
+  assert.match(spec.miner, /^[0-9a-f]{64}$/);
+  env.RUBIK_MINER_ADDRESS = spec.miner;
   assert.equal(config.mining, false, 'Keep mining:false in the launcher configuration; use the panel to start mining.');
   await launch(binary, ['check-config', configFile], root).done;
   const node = launch(binary, ['run', configFile], root, 'node.log');
@@ -126,5 +128,5 @@ try {
     assert.equal((await json(`${origin}/api/wallet?address=${spec.miner}`)).account.locked_rewards, rewarded.account.locked_rewards);
     console.log('COIN CHECK PASSED: shared genesis, live pages, wallet, protected start/stop, locked reward and database restart.');
     stop();
-  } else console.log(`RubikCoin local test network is ready. Mining is paused.\nExplorer: ${origin}/explorer\nMining: ${origin}/mining\nWallet: ${origin}/wallet\nWatch address: ${spec.miner}\nThis is a PUBLIC FIXTURE address, not a private wallet. Rewards mature after 100 blocks.\nData and logs: ${data}\nCtrl+C stops this stack; the database is preserved.`);
+  } else console.log(`RubikCoin local test network is ready. Mining is paused.\nExplorer: ${origin}/explorer\nMining: ${origin}/mining\nWallet: ${origin}/wallet\nWatch address: ${spec.miner}\nThe default address is a PUBLIC FIXTURE; use setup-local-wallet.ps1 for your own test wallet. Rewards mature after 100 blocks.\nData and logs: ${data}\nCtrl+C stops this stack; the database is preserved.`);
 } catch (error) { console.error(error); stop(1); }
