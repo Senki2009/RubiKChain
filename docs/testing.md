@@ -150,7 +150,7 @@ HTTP file and actual rubik-wallet subprocesses against a running node, then mine
 and restarts before checking confirmation again. Unix 0600 is asserted on Unix CI.
 Password TTY echo suppression and Windows directory ACLs were not UI-automated;
 zeroization is not a memory-forensics guarantee. No production wallet was created.
-# RubikCoin stack verification — 2026-11-11
+## RubikCoin stack verification — 2026-11-11
 
 From `explorer/`, `npm run test:coin` builds the node, CLI wallet and production
 website, then checks an isolated single-node RubikCoin stack. The check verifies
@@ -164,4 +164,3 @@ Build and live checks passed on Windows. Ports 3000, 41021 and 42021 were releas
 after completion. This launcher check uses HTTP assertions, not browser interaction;
 the separate Playwright suites cover the interfaces. It does not test public-network
 operation or timed consensus (the local preset uses fixed difficulty).
-
