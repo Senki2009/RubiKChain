@@ -12,6 +12,8 @@
     "test:e2e": "playwright test",
     "screenshots": "playwright test -g screenshots",
     "local": "node scripts/local.mjs",
+    "local:coin": "node scripts/local-coin.mjs",
+    "test:coin": "node scripts/local-coin.mjs --check",
     "test:live": "node scripts/local.mjs --check"
   },
   "dependencies": {

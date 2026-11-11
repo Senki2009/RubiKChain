@@ -28,7 +28,26 @@ Default networks use fixed difficulty. A separate [timed genesis](docs/timing.md
 
 Requirements: stable Rust with a platform linker; Node.js **22.18+** and npm for the website. Windows supports MSVC Build Tools or a compatible MinGW-w64 toolchain.
 
-### Website and three local nodes
+### RubikCoin: node, mining panel and wallet
+
+```sh
+cd explorer
+npm ci
+npm run local:coin
+```
+
+This builds the node, CLI wallet and website and starts one loopback RubikCoin
+node. Open [mining](http://localhost:3000/mining) to start mining;
+[RubikScan](http://localhost:3000/explorer) and the [wallet](http://localhost:3000/wallet)
+read the same chain. Mining starts paused on every launch. The console prints the
+public fixture address to watch in the wallet; it is not a private wallet.
+Rewards unlock after 100 blocks. This preset uses fixed difficulty, not timed consensus.
+
+Ports `3000`, `41021` and `42021` must be free. Ctrl+C stops the stack and preserves
+`target/rubikcoin-local/`. Existing legacy data is not migrated or overwritten.
+Use `npm run test:coin` for an isolated build/start/mine/stop/restart check.
+
+### Website and three legacy local nodes
 
 From the repository root:
 

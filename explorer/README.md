@@ -30,7 +30,34 @@ not Proof-of-Stake. This application does not modify the Rust core.
 
 ## Local development
 
-### Run the complete live local network
+### Run the RubikCoin stack
+
+From this directory, run `npm ci` then `npm run local:coin`. The launcher builds
+the Rust node, CLI wallet and production website. `/explorer`, `/mining` and
+`/wallet` all connect to one RubikCoin node at `127.0.0.1:42021`. Open the website
+using **http://localhost:3000** so the mining and wallet origin checks match.
+All three modes are forced to live; no `.env.local` edit is needed.
+
+Mining starts paused; start it explicitly on `/mining`. The printed watch address
+is the public fixture miner from `examples/rubikcoin-testnet.json`, not a secret
+wallet. Paste it into `/wallet` to see rewards, initially locked for 100 blocks.
+The local preset uses fixed difficulty. It does not create a private key or sign
+transfers; signing still happens with the CLI wallet and submission requires the
+existing explicit review flow.
+
+Ports `3000`, `41021` and `42021` must be free. Data and logs are kept in
+`target/rubikcoin-local/`; Ctrl+C stops only this launcher's children. Restarting
+preserves the chain and starts mining paused again. The temporary mining control
+token is regenerated on each launch and stays server-side. Do not run this
+fixture preset as a public network. The legacy launcher below remains separate.
+
+`npm run test:coin` builds and verifies the stack in a fresh
+`target/rubikcoin-check-*` directory, checks protected start/stop, observes a locked
+reward in the wallet and restarts the node to verify persistence, then stops its
+processes. Test data and logs remain for inspection. Add `-- --skip-build` to either
+command only when the Rust binaries and production website are already current.
+
+### Run the legacy three-node network
 
 With Rust and Node.js installed, run from `explorer/`:
 
