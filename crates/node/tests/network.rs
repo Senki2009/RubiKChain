@@ -65,6 +65,133 @@ async fn wait_tip(handle: &Handle, tip: rubik_core::Hash) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rubikcoin_observer_recovers_maturity_and_relays_spend_after_restart() {
+    use rubik_core::monetary::{MonetaryPolicy, INITIAL_SUBSIDY, MATURITY};
+    let dir = tempfile::tempdir().unwrap();
+    let key = SigningKey::from_bytes(&[11; 32]);
+    let miner = key.verifying_key().to_bytes();
+    let mut miner_cfg = config(dir.path(), "coin_miner", vec![]);
+    miner_cfg.genesis.monetary_policy = Some(MonetaryPolicy::RubikCoinV1);
+    miner_cfg.genesis.allocations.clear();
+    miner_cfg.genesis.difficulty_bits = 1;
+    miner_cfg.miner = miner;
+    miner_cfg.tick_ms = 10;
+    miner_cfg.hashes_per_tick = 256;
+    let (a, a_task) = start(miner_cfg.clone()).unwrap();
+    let mut observer_cfg = miner_cfg.clone();
+    observer_cfg.database = dir
+        .path()
+        .join("coin_observer.redb")
+        .to_string_lossy()
+        .into_owned();
+    observer_cfg.network.as_mut().unwrap().bootstrap = vec![address(&a).await];
+    let (b, b_task) = start(observer_cfg.clone()).unwrap();
+
+    async fn mine_to(handle: &Handle, height: u64) {
+        handle.set_mining(true).await.unwrap();
+        timeout(Duration::from_secs(20), async {
+            while handle.status().await.unwrap().height < height {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("mining failed to reach target height");
+        handle.set_mining(false).await.unwrap();
+    }
+    mine_to(&a, 35).await;
+    let before = a.status().await.unwrap();
+    assert!(before.height < MATURITY);
+    wait_tip(&b, before.tip).await;
+    assert_eq!(b.status().await.unwrap().state_root, before.state_root);
+    assert_eq!(
+        b.account(miner)
+            .await
+            .unwrap()
+            .map(|v| v.balance)
+            .unwrap_or(0),
+        0
+    );
+    b.shutdown().await.unwrap();
+    b_task.await.unwrap().unwrap();
+    drop(b);
+
+    // More than one synchronization batch is missed, including reward maturity.
+    mine_to(&a, MATURITY + 10).await;
+    let after = a.status().await.unwrap();
+    assert!(after.height - before.height > 16);
+    let (b, b_task) = start(observer_cfg.clone()).unwrap();
+    wait_tip(&b, after.tip).await;
+    let recovered = b.status().await.unwrap();
+    assert_eq!(recovered.height, after.height);
+    assert_eq!(recovered.chainwork, after.chainwork);
+    assert_eq!(recovered.state_root, after.state_root);
+    assert_eq!(
+        b.account(miner).await.unwrap().unwrap().balance,
+        (after.height - MATURITY) * INITIAL_SUBSIDY
+    );
+
+    // Submit to the recovered observer: the miner must receive it over P2P.
+    let tx = Transaction::sign(
+        &key,
+        miner_cfg.genesis.chain_id,
+        [12; 32],
+        125_000_000,
+        1,
+        0,
+    );
+    b.submit(serde_json::to_vec(&tx).unwrap()).await.unwrap();
+    a.set_mining(true).await.unwrap();
+    timeout(Duration::from_secs(15), async {
+        while !a
+            .account([12; 32])
+            .await
+            .unwrap()
+            .is_some_and(|v| v.balance == 125_000_000)
+        {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("recovered observer did not relay the transfer");
+    a.set_mining(false).await.unwrap();
+    let final_status = a.status().await.unwrap();
+    wait_tip(&b, final_status.tip).await;
+    assert_eq!(
+        b.account([12; 32]).await.unwrap().unwrap().balance,
+        125_000_000
+    );
+    assert_eq!(b.account(miner).await.unwrap().unwrap().nonce, 1);
+    for handle in [&a, &b] {
+        handle.shutdown().await.unwrap();
+    }
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+    drop((a, b));
+
+    // Replay both persisted databases: equality includes issuance and locked rewards.
+    let miner_store =
+        rubik_storage::ChainStore::open(&miner_cfg.database, &miner_cfg.genesis).unwrap();
+    let observer_store =
+        rubik_storage::ChainStore::open(&observer_cfg.database, &observer_cfg.genesis).unwrap();
+    assert_eq!(miner_store.ledger(), observer_store.ledger());
+    assert_eq!(observer_store.ledger().tip, final_status.tip);
+    assert_eq!(
+        observer_store.ledger().state.0[&miner].balance,
+        (final_status.height - MATURITY) * INITIAL_SUBSIDY - 125_000_001
+    );
+    assert_eq!(
+        observer_store
+            .ledger()
+            .rewards
+            .as_ref()
+            .unwrap()
+            .pending
+            .len(),
+        MATURITY as usize
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_nodes_relay_transfer_mine_and_recover_restarted_observer() {
     let dir = tempfile::tempdir().unwrap();
     let a_cfg = config(dir.path(), "a", vec![]);

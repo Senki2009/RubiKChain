@@ -150,6 +150,23 @@ HTTP file and actual rubik-wallet subprocesses against a running node, then mine
 and restarts before checking confirmation again. Unix 0600 is asserted on Unix CI.
 Password TTY echo suppression and Windows directory ACLs were not UI-automated;
 zeroization is not a memory-forensics guarantee. No production wallet was created.
+## RubikCoin P2P recovery — 2026-11-13
+
+`cargo test --locked -p rubik-node --test network` passes all six scenarios on
+Windows. The RubikCoin case uses two node actors with real loopback TCP/Noise
+connections and separate databases. The observer synchronizes at height 35,
+stops, and misses more than one synchronization batch while the miner passes
+reward maturity. Restarting the observer restores matching tip, height,
+chainwork, state commitment and available balance. A signed spend submitted to
+the recovered observer reaches the miner through P2P and becomes confirmed.
+After both nodes stop, reopening both databases yields identical complete ledgers,
+including issuance and pending rewards; the sender balance accounts for amount
+and fee exactly. The test runs under the existing Rust CI workflow.
+
+Clippy for this test target passes with warnings denied. This covers offline-node
+recovery on fixed-difficulty RubikCoin, not a live partition with competing
+branches, separate machines, or timed consensus.
+
 ## RubikCoin stack verification — 2026-11-13
 
 From `explorer/`, `npm run test:coin` builds the node, CLI wallet and production
