@@ -27,3 +27,4 @@ jobs:
       - run: cargo build --locked -p rubik-node
         working-directory: .
       - run: npm run test:live -- --skip-build
+      - run: npm run test:coin -- --skip-build

@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { dirname, resolve, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -118,15 +118,62 @@ try {
     assert.equal((await control({ enabled: false })).enabled, false);
     const rewarded = await json(`${origin}/api/wallet?address=${spec.miner}`);
     assert.ok(BigInt(rewarded.account.locked_rewards) > 0n);
+    assert.equal(rewarded.account.balance, '0');
+    const transfer = body => json(`${origin}/api/wallet/transfer`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body),
+    });
+    const payment = { sender: spec.miner, recipient: 'b'.repeat(64), amount: '125000000', fee: '1' };
+    // Locked mining rewards must not be spendable through the wallet API.
+    await assert.rejects(() => transfer({ action: 'prepare', transfer: payment }), /HTTP 400/);
+    await control({ enabled: true, tick_ms: 10, hashes_per_tick: 4096 });
+    await until(async () => BigInt((await json(`${nodeUrl}/v1/status`)).height) >= 101n, 'reward maturity');
+    await control({ enabled: false });
+    const matured = await json(`${origin}/api/wallet?address=${spec.miner}`);
+    const height = BigInt(matured.status.height);
+    assert.ok(height >= 101n && height < 2100000n);
+    assert.equal(BigInt(matured.account.balance), (height - 100n) * 1000000000n);
+    assert.equal(BigInt(matured.account.locked_rewards), 100n * 1000000000n);
+    const { request } = await transfer({ action: 'prepare', transfer: payment });
+    assert.equal(request.genesis, status.genesis);
+    assert.equal(request.chain_id, status.chain_id);
+    // Only this isolated --check chain uses the published fixture seed.
+    // Never load the user's wallet, password or persistent local network here.
+    const key = createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.alloc(32, 1)]), format: 'der', type: 'pkcs8' });
+    assert.equal(createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex'), request.sender);
+    const le = value => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(value)); return b; };
+    const bytes = Buffer.concat([Buffer.from('rubik/tx/v1'), le(request.chain_id), Buffer.from(request.sender, 'hex'), Buffer.from(request.recipient, 'hex'), le(request.amount), le(request.fee), le(request.nonce)]);
+    const signed = { ...payment, chain_id: request.chain_id, nonce: request.nonce, signature: sign(null, bytes, key).toString('hex') };
+    const inspected = await transfer({ action: 'inspect', request, signed });
+    const submitted = await transfer({ action: 'submit', request, signed });
+    assert.equal(submitted.id, inspected.id);
+    assert.equal(submitted.status, 'pending');
+    assert.equal((await transfer({ action: 'submit', request, signed })).id, submitted.id);
+    const pending = await json(`${origin}/api/wallet?address=${spec.miner}`);
+    assert.equal(pending.account.balance, matured.account.balance);
+    assert.equal(pending.pool.items.filter(tx => tx.id === submitted.id).length, 1);
+    await control({ enabled: true });
+    await until(async () => (await json(`${nodeUrl}/v1/transactions/${submitted.id}`)).status === 'confirmed', 'reward transfer confirmation');
+    await control({ enabled: false });
+    const settled = await json(`${origin}/api/wallet?address=${spec.miner}`);
+    const receiver = await json(`${origin}/api/wallet?address=${payment.recipient}`);
+    assert.equal(receiver.account.balance, payment.amount);
+    assert.equal(settled.account.nonce, '1');
+    assert.equal(BigInt(settled.account.balance), (BigInt(settled.status.height) - 100n) * 1000000000n - BigInt(payment.amount) - BigInt(payment.fee));
+    assert.equal(BigInt(settled.account.locked_rewards), 100n * 1000000000n + BigInt(payment.fee));
+    assert.ok(settled.history.items.some(item => item.transaction.id === submitted.id));
+    assert.equal(settled.pool.items.some(tx => tx.id === submitted.id), false);
     node.expectedExit = true;
     node.kill('SIGTERM');
     await node.done;
     launch(binary, ['run', configFile], root, 'node.log');
     const restarted = await until(() => json(`${nodeUrl}/v1/status`), 'node restart');
-    assert.equal(restarted.tip, rewarded.status.tip);
+    assert.equal(restarted.tip, settled.status.tip);
     assert.equal((await control()).enabled, false);
-    assert.equal((await json(`${origin}/api/wallet?address=${spec.miner}`)).account.locked_rewards, rewarded.account.locked_rewards);
-    console.log('COIN CHECK PASSED: shared genesis, live pages, wallet, protected start/stop, locked reward and database restart.');
+    const restored = await json(`${origin}/api/wallet?address=${spec.miner}`);
+    assert.deepEqual(restored.account, settled.account);
+    assert.equal((await json(`${origin}/api/wallet?address=${payment.recipient}`)).account.balance, payment.amount);
+    assert.equal((await json(`${nodeUrl}/v1/transactions/${submitted.id}`)).status, 'confirmed');
+    console.log('COIN CHECK PASSED: locked rewards, maturity, exact balances/fees, signed transfer, duplicate submission, history and database restart.');
     stop();
   } else console.log(`RubikCoin local test network is ready. Mining is paused.\nExplorer: ${origin}/explorer\nMining: ${origin}/mining\nWallet: ${origin}/wallet\nWatch address: ${spec.miner}\nThe default address is a PUBLIC FIXTURE; use setup-local-wallet.ps1 for your own test wallet. Rewards mature after 100 blocks.\nData and logs: ${data}\nCtrl+C stops this stack; the database is preserved.`);
 } catch (error) { console.error(error); stop(1); }

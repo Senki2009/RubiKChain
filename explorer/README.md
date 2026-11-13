@@ -56,7 +56,10 @@ fixture preset as a public network. The legacy launcher below remains separate.
 
 `npm run test:coin` builds and verifies the stack in a fresh
 `target/rubikcoin-check-*` directory, checks protected start/stop, observes a locked
-reward in the wallet and restarts the node to verify persistence, then stops its
+reward in the wallet, rejects spending it before maturity, mines past maturity,
+and signs/submits a public-fixture transfer. It verifies exact balances and fees,
+duplicate submission, confirmation and history, then restarts the node to verify
+persistence and stops its
 processes. Test data and logs remain for inspection. Add `-- --skip-build` to either
 command only when the Rust binaries and production website are already current.
 
