@@ -3,6 +3,10 @@ use rubik_core::{Block, Genesis, Transaction};
 use rubik_node::{network::NetworkConfig, start, Config, Handle};
 use tokio::time::{sleep, timeout, Duration};
 
+// Each scenario runs concurrent nodes; serialize scenarios to avoid competing
+// fsync-heavy databases turning wall-clock network deadlines into disk benchmarks.
+static NETWORK_SCENARIO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn config(dir: &std::path::Path, name: &str, seeds: Vec<String>) -> Config {
     Config {
         api: None,
@@ -66,6 +70,7 @@ async fn wait_tip(handle: &Handle, tip: rubik_core::Hash) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rubikcoin_observer_recovers_maturity_and_relays_spend_after_restart() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
     use rubik_core::monetary::{MonetaryPolicy, INITIAL_SUBSIDY, MATURITY};
     let dir = tempfile::tempdir().unwrap();
     let key = SigningKey::from_bytes(&[11; 32]);
@@ -193,6 +198,7 @@ async fn rubikcoin_observer_recovers_maturity_and_relays_spend_after_restart() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_nodes_relay_transfer_mine_and_recover_restarted_observer() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let a_cfg = config(dir.path(), "a", vec![]);
     let (a, a_task) = start(a_cfg).unwrap();
@@ -258,6 +264,7 @@ async fn three_nodes_relay_transfer_mine_and_recover_restarted_observer() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sync_longer_competing_branch_progresses_past_first_batch() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let a_cfg = config(dir.path(), "fork_a", vec![]);
     let mut b_cfg = config(dir.path(), "fork_b", vec![]);
@@ -282,7 +289,112 @@ async fn sync_longer_competing_branch_progresses_past_first_batch() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rubikcoin_reorg_replaces_conflicting_spend_and_matured_fork_rewards() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
+    use rubik_core::monetary::{MonetaryPolicy, INITIAL_SUBSIDY, MATURITY};
+    let dir = tempfile::tempdir().unwrap();
+    let key = SigningKey::from_bytes(&[21; 32]);
+    let sender = key.verifying_key().to_bytes();
+    let mut a_cfg = config(dir.path(), "coin_fork_a", vec![]);
+    a_cfg.genesis.monetary_policy = Some(MonetaryPolicy::RubikCoinV1);
+    a_cfg.genesis.allocations.clear();
+    a_cfg.genesis.difficulty_bits = 1;
+    let mut b_cfg = a_cfg.clone();
+    b_cfg.database = dir
+        .path()
+        .join("coin_fork_b.redb")
+        .to_string_lossy()
+        .into_owned();
+    let orphan = Transaction::sign(&key, a_cfg.genesis.chain_id, [22; 32], 125_000_000, 3, 0);
+    let winner = Transaction::sign(&key, a_cfg.genesis.chain_id, [23; 32], 250_000_000, 7, 0);
+    let expected;
+    let old_tip;
+    {
+        let mut a = rubik_storage::ChainStore::open(&a_cfg.database, &a_cfg.genesis).unwrap();
+        let mut b = rubik_storage::ChainStore::open(&b_cfg.database, &b_cfg.genesis).unwrap();
+        // A common prefix provides legitimately matured funds for both conflicting spends.
+        for _ in 0..101 {
+            let mut block = Block::candidate(a.ledger(), sender, vec![]).unwrap();
+            block.mine(1000).unwrap();
+            a.append(&block).unwrap();
+            b.append(&block).unwrap();
+        }
+        for (store, length, miner, tx) in [
+            (&mut a, 110, [24; 32], &orphan),
+            (&mut b, 135, [25; 32], &winner),
+        ] {
+            for i in 0..length {
+                let mut block = Block::candidate(
+                    store.ledger(),
+                    miner,
+                    if i == 0 { vec![tx.clone()] } else { vec![] },
+                )
+                .unwrap();
+                block.mine(1000).unwrap();
+                store.append(&block).unwrap();
+            }
+        }
+        assert_eq!(a.ledger().state.0[&[22; 32]].balance, 125_000_000);
+        assert_eq!(
+            a.ledger().state.0[&[24; 32]].balance,
+            10 * INITIAL_SUBSIDY + 3
+        );
+        old_tip = a.ledger().tip;
+        expected = b.ledger().clone();
+    }
+    let (a, a_task) = start(a_cfg.clone()).unwrap();
+    assert_eq!(a.status().await.unwrap().tip, old_tip);
+    b_cfg.network.as_mut().unwrap().bootstrap = vec![address(&a).await];
+    let (b, b_task) = start(b_cfg.clone()).unwrap();
+    wait_tip(&a, expected.tip).await;
+    wait_tip(&b, expected.tip).await;
+    let status = a.status().await.unwrap();
+    assert_eq!(status.height, 236);
+    assert_eq!(status.chainwork, 236 * 2);
+    assert_eq!(status.state_root, b.status().await.unwrap().state_root);
+    assert_eq!(
+        status.pending, 0,
+        "conflicting orphan must not return to the mempool"
+    );
+    assert!(a.account([22; 32]).await.unwrap().is_none());
+    assert!(a.account([24; 32]).await.unwrap().is_none());
+    assert_eq!(
+        a.account([23; 32]).await.unwrap().unwrap().balance,
+        250_000_000
+    );
+    assert_eq!(a.account(sender).await.unwrap().unwrap().nonce, 1);
+    for handle in [&a, &b] {
+        handle.shutdown().await.unwrap();
+    }
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+    drop((a, b));
+    for cfg in [&a_cfg, &b_cfg] {
+        let store = rubik_storage::ChainStore::open(&cfg.database, &cfg.genesis).unwrap();
+        assert_eq!(store.ledger(), &expected);
+        assert!(store.transaction_block(&orphan.id()).is_none());
+        assert!(store.transaction_block(&winner.id()).is_some());
+        assert_eq!(
+            store.ledger().state.0[&sender].balance,
+            101 * INITIAL_SUBSIDY - 250_000_007
+        );
+        assert_eq!(
+            store.ledger().state.0[&[25; 32]].balance,
+            35 * INITIAL_SUBSIDY + 7
+        );
+        let rewards = store.ledger().rewards.as_ref().unwrap();
+        assert_eq!(rewards.minted, 236 * INITIAL_SUBSIDY);
+        assert_eq!(rewards.locked_balance(&[24; 32]), 0);
+        assert_eq!(
+            rewards.locked_balance(&[25; 32]),
+            MATURITY * INITIAL_SUBSIDY
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn incompatible_genesis_is_disconnected_without_importing_history() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let (a, a_task) = start(config(dir.path(), "good", vec![])).unwrap();
     let mut bad = config(dir.path(), "bad", vec![address(&a).await]);
@@ -310,6 +422,7 @@ async fn incompatible_genesis_is_disconnected_without_importing_history() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_live_miners_and_observer_converge_after_mining_is_paused() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let mut cfg_a = config(dir.path(), "miner_a", vec![]);
     cfg_a.mining = true;
@@ -355,6 +468,7 @@ async fn two_live_miners_and_observer_converge_after_mining_is_paused() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn occupied_listen_port_fails_instead_of_running_silently_offline() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let mut cfg = config(dir.path(), "occupied", vec![]);

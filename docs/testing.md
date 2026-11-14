@@ -150,6 +150,28 @@ HTTP file and actual rubik-wallet subprocesses against a running node, then mine
 and restarts before checking confirmation again. Unix 0600 is asserted on Unix CI.
 Password TTY echo suppression and Windows directory ACLs were not UI-automated;
 zeroization is not a memory-forensics guarantee. No production wallet was created.
+## RubikCoin competing branches — 2026-11-14
+
+The network suite now includes a fixed-difficulty RubikCoin reorganization across
+real loopback TCP/Noise. Two databases share 101 mined blocks, then diverge for
+110 and 135 blocks with different miners and conflicting nonce-0 spends. On
+connection, the weaker node adopts the greater-work branch across multiple sync
+batches. Assertions verify that the orphan recipient and miner lose their branch
+balances, including already-matured subsidy and fees; the conflicting orphan is
+not requeued; and the winning recipient and sender nonce are correct.
+
+After shutdown and database replay, both full ledgers match the independently
+constructed winning branch. Canonical transaction indexes exclude the orphan and
+include the winner; exact sender/miner balances, total issuance and locked rewards
+are checked. All seven network tests and Clippy for this target pass on Windows.
+An initial concurrent suite run hit three wall-clock timeouts. Scenarios now
+share an asynchronous test lock to prevent their fsync-heavy databases from
+competing; nodes within each scenario still run concurrently. The complete suite
+then passed in 11.75 seconds without changing network deadlines.
+The existing Rust CI workflow runs this suite. Branches are constructed before
+connection; this is not a simulation of two machines continuously mining during
+a live network partition, nor a test of timed variable-difficulty fork choice.
+
 ## RubikCoin P2P recovery — 2026-11-13
 
 `cargo test --locked -p rubik-node --test network` passes all six scenarios on
