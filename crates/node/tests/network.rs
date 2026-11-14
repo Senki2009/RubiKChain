@@ -393,6 +393,94 @@ async fn rubikcoin_reorg_replaces_conflicting_spend_and_matured_fork_rewards() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn timed_rubikcoin_sync_prefers_shorter_heavier_branch_and_replays_target() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
+    use rubik_core::{
+        monetary::{MonetaryPolicy, INITIAL_SUBSIDY, MATURITY},
+        timing::TimingConfig,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut slow_cfg = config(dir.path(), "timed_slow", vec![]);
+    slow_cfg.genesis.allocations.clear();
+    slow_cfg.genesis.monetary_policy = Some(MonetaryPolicy::RubikCoinV1);
+    slow_cfg.genesis.timing = Some(TimingConfig { genesis_time: 1000 });
+    let mut fast_cfg = slow_cfg.clone();
+    fast_cfg.database = dir
+        .path()
+        .join("timed_fast.redb")
+        .to_string_lossy()
+        .into_owned();
+    let mut branches = vec![];
+    for (cfg, count, spacing, miner) in [
+        (&slow_cfg, 110, 120, [31; 32]),
+        (&fast_cfg, 105, 30, [32; 32]),
+    ] {
+        let mut store = rubik_storage::ChainStore::open(&cfg.database, &cfg.genesis).unwrap();
+        for height in 1..=count {
+            let mut block =
+                Block::candidate_at(store.ledger(), miner, vec![], Some(1000 + height * spacing))
+                    .unwrap();
+            block.mine(100_000).unwrap();
+            store.append(&block).unwrap();
+        }
+        branches.push(store.ledger().clone());
+    }
+    let slow = &branches[0];
+    let fast = &branches[1];
+    assert_eq!(slow.chainwork, 60 * 16 + 50 * 8);
+    assert_eq!(fast.chainwork, 60 * 16 + 45 * 32);
+    assert!(fast.height < slow.height && fast.chainwork > slow.chainwork);
+    let (a, a_task) = start(slow_cfg.clone()).unwrap();
+    assert_eq!(a.status().await.unwrap().height, 110);
+    assert_eq!(
+        a.account([31; 32]).await.unwrap().unwrap().balance,
+        10 * INITIAL_SUBSIDY
+    );
+    fast_cfg.network.as_mut().unwrap().bootstrap = vec![address(&a).await];
+    let (b, b_task) = start(fast_cfg.clone()).unwrap();
+    wait_tip(&a, fast.tip).await;
+    wait_tip(&b, fast.tip).await;
+    for handle in [&a, &b] {
+        let status = handle.status().await.unwrap();
+        assert_eq!(status.height, 105);
+        assert_eq!(status.chainwork, fast.chainwork);
+        assert_eq!(status.next_work, 32);
+        assert_eq!(status.next_target, fast.target().unwrap());
+        assert_eq!(status.last_timestamp, Some(4150));
+        assert!(handle.account([31; 32]).await.unwrap().is_none());
+        assert_eq!(
+            handle.account([32; 32]).await.unwrap().unwrap().balance,
+            5 * INITIAL_SUBSIDY
+        );
+    }
+    for handle in [&a, &b] {
+        handle.shutdown().await.unwrap();
+    }
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+    drop((a, b));
+    for cfg in [&slow_cfg, &fast_cfg] {
+        let store = rubik_storage::ChainStore::open(&cfg.database, &cfg.genesis).unwrap();
+        assert_eq!(store.ledger(), fast);
+        let rewards = store.ledger().rewards.as_ref().unwrap();
+        assert_eq!(rewards.minted, 105 * INITIAL_SUBSIDY);
+        assert_eq!(rewards.locked_balance(&[31; 32]), 0);
+        assert_eq!(
+            rewards.locked_balance(&[32; 32]),
+            MATURITY * INITIAL_SUBSIDY
+        );
+    }
+    // Actor startup must restore the winning branch's target, not the initial bits.
+    let (restarted, task) = start(slow_cfg).unwrap();
+    let status = restarted.status().await.unwrap();
+    assert_eq!(status.tip, fast.tip);
+    assert_eq!(status.next_target, fast.target().unwrap());
+    assert_eq!(status.next_work, 32);
+    restarted.shutdown().await.unwrap();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn incompatible_genesis_is_disconnected_without_importing_history() {
     let _scenario = NETWORK_SCENARIO.lock().await;
     let dir = tempfile::tempdir().unwrap();

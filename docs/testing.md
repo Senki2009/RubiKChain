@@ -150,6 +150,24 @@ HTTP file and actual rubik-wallet subprocesses against a running node, then mine
 and restarts before checking confirmation again. Unix 0600 is asserted on Unix CI.
 Password TTY echo suppression and Windows directory ACLs were not UI-automated;
 zeroization is not a memory-forensics guarantee. No production wallet was created.
+## Timed RubikCoin fork choice — 2026-11-14
+
+The network suite includes a two-node TCP/Noise test combining RubikCoin issuance
+with `epoch_60_v1`. Both branches start at 4-bit difficulty. A 110-block branch
+with 120-second spacing accumulates work `60*16 + 50*8 = 1360`; a 105-block branch
+with 30-second spacing accumulates `60*16 + 45*32 = 2400`. On connection, the taller
+node adopts the shorter, heavier branch across multiple synchronization batches.
+
+Assertions cover tip, decreased height, exact cumulative work, next target/work,
+last timestamp, removal of the losing miner's matured and locked rewards, and
+the winner's available balance. Reopening both databases reproduces the complete
+winning ledger, including timing state and issuance. A restarted actor reports
+the winning target and work 32, not the initial work 16. Historical timestamps
+keep this deterministic; future-clock admission and concurrent live mining are
+separate scenarios. Existing Rust CI runs the test without additional setup.
+All eight network scenarios passed on Windows in 14.54 seconds; Clippy for the
+network test target passed with warnings denied.
+
 ## RubikCoin competing branches — 2026-11-14
 
 The network suite now includes a fixed-difficulty RubikCoin reorganization across
