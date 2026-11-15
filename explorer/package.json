@@ -13,6 +13,7 @@
     "screenshots": "playwright test -g screenshots",
     "local": "node scripts/local.mjs",
     "local:coin": "node scripts/local-coin.mjs",
+    "phone": "node scripts/phone-view.mjs",
     "test:coin": "node scripts/local-coin.mjs --check",
     "test:live": "node scripts/local.mjs --check"
   },

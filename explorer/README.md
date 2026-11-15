@@ -30,6 +30,42 @@ not Proof-of-Stake. This application does not modify the Rust core.
 
 ## Local development
 
+### Phone access on a trusted home LAN (read-only)
+
+Keep `npm run local:coin` running on the PC. In a second terminal in this directory:
+
+```powershell
+npm run phone -- 192.168.1.39
+```
+
+Replace the example with the PC's actual private IPv4 address. The gateway binds
+only that interface on port 3001 and forwards an explicit allowlist of GET/HEAD
+reads to the loopback website. Open `http://<PC-IP>:3001/explorer` or `/wallet`
+on the phone using the same home Wi-Fi. Root redirects to the explorer.
+The node API and operator website remain on loopback. Mining routes, transfer
+routes, other methods and WebSocket upgrades are blocked. Cookies, credentials
+and middleware override headers are not forwarded. Wallet transfer controls may
+still be visible, but their requests are rejected by the gateway.
+
+This is unauthenticated HTTP viewing for a trusted LAN: other devices on the
+allowed subnet can also read the chain. Do not forward this port on the router.
+Clipboard features requiring a secure browser context may be unavailable over
+LAN HTTP. Private keys and signing remain on the PC.
+
+On Windows allow inbound TCP 3001 only for the selected local IP/interface and
+home subnet. For example, from an elevated PowerShell (adjust addresses/interface):
+
+```powershell
+New-NetFirewallRule -Name RubiKChain-Phone-ReadOnly-3001 -DisplayName 'RubiKChain phone read-only LAN' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3001 -LocalAddress 192.168.1.39 -RemoteAddress 192.168.1.0/24 -InterfaceAlias Ethernet -Profile Any
+```
+
+Ctrl+C in the gateway terminal stops phone access; the local website can keep
+running. Disable the firewall exception with
+`Disable-NetFirewallRule -Name RubiKChain-Phone-ReadOnly-3001`.
+If DHCP changes the PC address, restart the gateway and update the rule. If the
+phone cannot connect, check guest-network/client isolation and VPN routing.
+`node --test tests/phone-view.test.mjs` checks allowlisting and header filtering.
+
 ### Run the RubikCoin stack
 
 From this directory, run `npm ci` then `npm run local:coin`. The launcher builds
