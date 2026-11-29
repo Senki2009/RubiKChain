@@ -19,7 +19,8 @@
 | Network | libp2p TCP/Noise/Yamux, bounded block synchronization, peer recovery and persistent peer identity |
 | RubikCoin | Optional genesis policy with subsidy, halvings, maturity and a supply cap |
 | RubikScan | Live blocks, transactions, accounts, search, paginated transfer history and mempool inspection |
-| Mining panel | Start/stop one local miner, CPU workload presets and bounded manual settings |
+| Mining panel | Start/stop one local miner, CPU presets, measured attempts, average H/s and process uptime |
+| Web wallet | Live spendable/locked balances, transfer history and local signing flow |
 | CLI wallet | Encrypted key files, offline signing, submission and balance queries |
 
 Default networks use fixed difficulty. A separate [timed genesis](docs/timing.md) enables timestamps and a bounded 60-block retarget toward a 60-second target. GPU mining and pools are not implemented. PoS and hybrid voting are outside the current roadmap.
@@ -125,8 +126,8 @@ The live check requires a built Rust node (`cargo build --locked -p rubik-node` 
 These are planned engineering stages, not a release-date commitment.
 
 1. **Validate timed consensus.** The opt-in implementation is available; expand adversarial clock/retarget simulations and multi-node partition tests before treating it as a public-network policy.
-2. **RubikCoin in the interfaces.** Consume monetary metadata in RubikScan and the mining panel: coin amounts, mature/locked rewards, supply and reward history.
-3. **Mining telemetry and worker API.** Measure actual CPU work; define cancellable jobs and validate submitted solutions independently.
+2. **External worker API.** CPU measurements and monetary metadata are available in the interfaces. Next: bounded, cancellable jobs, exact CPU reference vectors and independent validation of submitted solutions.
+3. **Operator verification.** Exercise restart, pause/resume, recovery and read-only phone access; keep local controls private. CPU measurements reset on restart and are not network hashrate or canonical reward totals.
 4. **GPU proof of concept.** Implement and benchmark a backend against the CPU reference and exact header encoding.
 5. **Pool testnet.** Add share validation, duplicate/stale work handling, durable accounting and an explicit payout policy.
 6. **Public testnet and release readiness.** Reproducible deployment, operational monitoring, network hardening, recovery drills, sustained fuzzing and independent review before a fresh mainnet genesis.
@@ -141,7 +142,7 @@ These are planned engineering stages, not a release-date commitment.
 | `crates/storage` | Persistent branch log and replay |
 | `crates/node` | Node actor, networking, HTTP API and configuration |
 | `crates/wallet` | Encrypted wallet and CLI |
-| `explorer` | Next.js landing page, RubikScan and mining panel |
+| `explorer` | Next.js landing page, RubikScan, mining panel and web wallet |
 | `examples` | Operator configuration examples |
 | `fuzz` | Parser fuzz targets; sustained campaigns remain planned |
 

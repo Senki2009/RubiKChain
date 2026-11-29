@@ -37,6 +37,16 @@ export function MiningControl({ demo }: { demo: boolean }) {
       <p className="m-control-state" role="status">{label}</p>
       {(query.isError || command.isError) && <p role="alert">{(command.error || query.error)?.message}</p>}
       <p className="m-muted">Uses this computer’s CPU. Changes last until the node restarts. The address filter below does not change the controlled miner.</p>
+      {query.data?.telemetry && !uncertain ? <>
+        <dl className="m-telemetry" aria-label="CPU mining measurements">
+          <div><dt>Average while enabled</dt><dd>{query.data.telemetry.average_hps === null ? "Waiting for measurement" : `${BigInt(query.data.telemetry.average_hps).toLocaleString("en-US")} H/s`}</dd></div>
+          <div><dt>Hash attempts</dt><dd>{BigInt(query.data.telemetry.attempts).toLocaleString("en-US")}</dd></div>
+          <div><dt>Locally found blocks</dt><dd>{BigInt(query.data.telemetry.blocks_found).toLocaleString("en-US")}</dd></div>
+          <div><dt>Mining enabled</dt><dd>{(BigInt(query.data.telemetry.enabled_ms) / 1000n).toLocaleString("en-US")} s</dd></div>
+          <div><dt>Node uptime</dt><dd>{(BigInt(query.data.telemetry.uptime_ms) / 1000n).toLocaleString("en-US")} s</dd></div>
+        </dl>
+        <p className="m-muted">Since this node started; resets on restart. Average includes scheduling and timestamp waits while enabled, excludes pauses, and stays frozen while stopped. Found blocks may leave the canonical chain; this is not a reward total. Updated every 5 seconds.</p>
+      </> : <p className="m-muted">{uncertain ? "Measurements unconfirmed. Check the node connection." : "Mining measurements are not available from this node."}</p>}
     </div>
     <div className="m-control-actions"><div className="m-controls">
       <button disabled={disabled || query.data?.enabled} onClick={() => command.mutate({ enabled: true })}><Play size={16} aria-hidden="true" />Start mining</button>

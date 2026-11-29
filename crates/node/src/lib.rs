@@ -11,6 +11,7 @@ use tokio::{
 type Reply<T> = oneshot::Sender<Result<T, String>>;
 pub mod api;
 mod identity;
+mod mining_metrics;
 pub mod network;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -128,11 +129,19 @@ impl Handle {
 }
 
 struct Node {
+    metrics: mining_metrics::MiningMetrics,
     store: ChainStore,
     pool: Mempool,
     candidate: Option<Block>,
 }
 impl Node {
+    fn mining_status(&self, config: &Config, enabled: bool) -> serde_json::Value {
+        serde_json::json!({
+            "enabled": enabled, "miner": hex::encode(config.miner),
+            "tick_ms": config.tick_ms, "hashes_per_tick": config.hashes_per_tick,
+            "backend": "cpu", "telemetry": self.metrics.snapshot(std::time::Instant::now())
+        })
+    }
     fn status(&self) -> Status {
         let ledger = self.store.ledger();
         Status {
@@ -205,10 +214,15 @@ impl Node {
             candidate.header.timestamp = timestamp;
             candidate.header.nonce = 0;
         }
-        match candidate.mine(config.hashes_per_tick) {
+        let first_nonce = candidate.header.nonce;
+        let result = candidate.mine(config.hashes_per_tick);
+        self.metrics.attempts +=
+            mining_metrics::attempted(first_nonce, candidate.header.nonce, config.hashes_per_tick);
+        match result {
             Ok(()) => {
                 let block = self.candidate.take().ok_or("missing solved block")?;
                 self.accept(&block)?;
+                self.metrics.blocks_found += 1;
                 Ok(true)
             }
             Err(rubik_core::Error::MiningExhausted) => {
@@ -247,6 +261,7 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
     }
     let store = ChainStore::open(&config.database, &config.genesis).map_err(|e| e.to_string())?;
     let mut node = Node {
+        metrics: mining_metrics::MiningMetrics::new(config.mining),
         store,
         pool: Mempool::new(config.pool_entries, config.pool_bytes),
         candidate: None,
@@ -304,16 +319,13 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
                         let _ = reply.send(Ok(node.store.ledger().state.0.get(&address).cloned()));
                     }
                     Some(Command::Mining(enabled, reply)) => {
+                        node.metrics.set_enabled(enabled, std::time::Instant::now());
                         mining = enabled;
                         node.candidate = None;
                         let _ = reply.send(Ok(()));
                     }
                     Some(Command::MiningStatus(reply)) => {
-                        let _ = reply.send(Ok(serde_json::json!({
-                            "enabled": mining, "miner": hex::encode(config.miner),
-                            "tick_ms": config.tick_ms, "hashes_per_tick": config.hashes_per_tick,
-                            "backend": "cpu"
-                        })));
+                        let _ = reply.send(Ok(node.mining_status(&config, mining)));
                     }
                     Some(Command::ConfigureMining(input, reply)) => {
                         if let Some(ms) = input.tick_ms {
@@ -323,14 +335,11 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
                         }
                         if let Some(hashes) = input.hashes_per_tick { config.hashes_per_tick = hashes; }
                         if let Some(enabled) = input.enabled {
+                            node.metrics.set_enabled(enabled, std::time::Instant::now());
                             mining = enabled;
                             node.candidate = None;
                         }
-                        let _ = reply.send(Ok(serde_json::json!({
-                            "enabled": mining, "miner": hex::encode(config.miner),
-                            "tick_ms": config.tick_ms, "hashes_per_tick": config.hashes_per_tick,
-                            "backend": "cpu"
-                        })));
+                        let _ = reply.send(Ok(node.mining_status(&config, mining)));
                     }
                     Some(Command::Shutdown(reply)) => { let _ = reply.send(Ok(())); break; }
                     None => break,
@@ -390,6 +399,7 @@ mod tests {
         let mut other = Block::candidate(store.ledger(), [2; 32], vec![]).unwrap();
         other.mine(100_000).unwrap();
         let mut node = Node {
+            metrics: mining_metrics::MiningMetrics::new(false),
             store,
             pool: Mempool::new(10, 100_000),
             candidate: Some(candidate),
@@ -397,6 +407,52 @@ mod tests {
         node.accept(&other).unwrap();
         assert!(node.candidate.is_none());
         assert_eq!(node.store.ledger().tip, other.id());
+        assert_eq!(node.metrics.attempts, 0);
+        assert_eq!(node.metrics.blocks_found, 0);
+    }
+
+    #[test]
+    fn mining_counts_actual_nonce_search_not_the_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let genesis = Genesis {
+            timing: None,
+            monetary_policy: None,
+            chain_id: 93,
+            difficulty_bits: 4,
+            allocations: vec![],
+        };
+        let store = ChainStore::open(dir.path().join("counts.redb"), &genesis).unwrap();
+        let mut expected = Block::candidate(store.ledger(), [1; 32], vec![]).unwrap();
+        expected.mine(100_000).unwrap();
+        let count = expected.header.nonce as u128 + 1;
+        let mut node = Node {
+            store,
+            pool: Mempool::new(10, 10000),
+            candidate: None,
+            metrics: mining_metrics::MiningMetrics::new(true),
+        };
+        let config = Config {
+            api: None,
+            database: String::new(),
+            genesis,
+            miner: [1; 32],
+            mining: true,
+            tick_ms: 10,
+            hashes_per_tick: 1,
+            pool_entries: 10,
+            pool_bytes: 10000,
+            queue_capacity: 16,
+            stop_after_blocks: None,
+            run_for_ms: None,
+            network: None,
+        };
+        for _ in 0..count - 1 {
+            assert!(!node.mine_tick(&config).unwrap());
+        }
+        assert!(node.mine_tick(&config).unwrap());
+        assert_eq!(node.metrics.attempts, count);
+        assert_eq!(node.metrics.blocks_found, 1);
+        assert_eq!(node.store.ledger().tip, expected.id());
     }
 
     #[tokio::test]

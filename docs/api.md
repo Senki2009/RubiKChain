@@ -132,7 +132,7 @@ other Origin headers are rejected; non-browser clients need no Origin header.
 
 This is a localhost development API, without authentication, TLS or a total TCP
 connection cap. Request limits do not protect against idle socket floods or an
-untrusted local process. No mining/shutdown/private-key endpoint is exposed. No
+untrusted local process. Public routes expose no mining controls, shutdown or private keys. No
 fabricated hashrate or global miner count is reported. Public serving needs a
 separate deployment and access-control design.
 
@@ -170,6 +170,21 @@ capability; do not send this secret to a browser. See
 [operator contract](../MINING_DASHBOARD_API.md#local-operator-extension) for the
 bounded settings and response. Updates are atomic actor operations, process-local,
 and never change consensus difficulty or emission. Mining stop preserves sync.
+
+Both methods also return a process-local `telemetry` object:
+
+```json
+{"attempts":"2500","blocks_found":"3","uptime_ms":"10000","enabled_ms":"5000","average_hps":"500"}
+```
+
+All counters are exact decimal strings. `attempts` counts actual CPU nonce hashes,
+excluding block verification and imported blocks. `blocks_found` counts locally
+solved blocks accepted by this process; it does not decrement after a reorganization
+and is not a canonical reward total. `enabled_ms` excludes pauses but includes
+scheduling and timestamp waits. `average_hps` is floor(attempts × 1000 / enabled_ms),
+or null when enabled time rounds to zero milliseconds. It is a lifetime average,
+not instantaneous or network hashrate. On pause all fields except uptime freeze;
+all counters reset on restart. No new public monitoring endpoint is introduced.
 
 ## Monetary metadata
 

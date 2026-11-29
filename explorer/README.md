@@ -242,8 +242,14 @@ process, and revert to config on restart. CPU settings: 1–4096 hashes per inte
 10–60000 ms interval. Presets only fill the form; Apply settings sends it.
 This budget is neither measured hashrate nor a CPU percentage. Stop keeps network
 sync running. A timeout means unknown outcome: check state before retrying.
-GPU mining and mining pools are not implemented. Current rewards are transaction
-fees only; empty blocks earn zero and there is no block subsidy.
+The protected control response supplies actual hash attempts, average H/s while
+enabled, locally found blocks, enabled time and uptime. The panel polls every five
+seconds. Counts reset on restart; pauses freeze measurements except uptime.
+The average includes scheduling/timestamp waits and excludes pauses. Found blocks
+may leave the canonical chain; these counters are not reward or network totals.
+Older nodes without telemetry still support controls and show measurements unavailable.
+GPU mining and pools are not implemented. Legacy genesis pays transaction fees
+only; `local:coin` uses the RubikCoin subsidy and 100-block reward maturity.
 
 ### RubickWallet
 

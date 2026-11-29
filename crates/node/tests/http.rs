@@ -752,6 +752,9 @@ async fn mining_control_requires_capability_and_stops_work() {
     assert_eq!(settings["tick_ms"], 20);
     assert_eq!(settings["hashes_per_tick"], 128);
     assert_eq!(settings["enabled"], false);
+    assert_eq!(settings["telemetry"]["attempts"], "0");
+    assert_eq!(settings["telemetry"]["enabled_ms"], "0");
+    assert!(settings["telemetry"]["average_hps"].is_null());
     let start: Value = client
         .post(&url)
         .bearer_auth(&token)
@@ -785,8 +788,50 @@ async fn mining_control_requires_capability_and_stops_work() {
         assert_eq!(stop["miner"], hex::encode(cfg.miner));
     }
     let height = handle.status().await.unwrap().height;
+    let before: Value = client
+        .get(&url)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(before["telemetry"]["blocks_found"], height.to_string());
+    assert!(
+        before["telemetry"]["attempts"]
+            .as_str()
+            .unwrap()
+            .parse::<u128>()
+            .unwrap()
+            >= u128::from(height)
+    );
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert_eq!(handle.status().await.unwrap().height, height);
+    let after: Value = client
+        .get(&url)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    for field in ["attempts", "blocks_found", "enabled_ms", "average_hps"] {
+        assert_eq!(before["telemetry"][field], after["telemetry"][field]);
+    }
+    assert!(
+        after["telemetry"]["uptime_ms"]
+            .as_str()
+            .unwrap()
+            .parse::<u128>()
+            .unwrap()
+            > before["telemetry"]["uptime_ms"]
+                .as_str()
+                .unwrap()
+                .parse::<u128>()
+                .unwrap()
+    );
     server.shutdown().await.unwrap();
     let disabled = api::start_with_control(handle.clone(), api_config(), &cfg.genesis, None)
         .await

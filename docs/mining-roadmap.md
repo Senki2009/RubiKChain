@@ -1,47 +1,54 @@
-# Mining roadmap and current rewards
+# Mining: implementation and next steps
 
-Current implementation uses one bounded CPU mining loop per node. The local panel
-controls one selected-by-server node, never a browser-provided endpoint or miner
-address. Workload settings alter process-local scheduling, not consensus target.
+Each node has one bounded CPU mining loop. The local panel controls one
+server-configured node. Workload settings change scheduling, not consensus target.
 
-## Reward today
+## Implemented
 
-`crates/core/src/state.rs` credits each included transfer fee to the block miner.
-There is no block subsidy or coinbase issuance. Empty blocks earn zero. Supply is
-allocated by genesis and conserved by transfers. Local fixture coins are test data,
-not a promise of market value. Reorganization can remove previously credited fees.
+- Start/stop, CPU presets and bounded manual settings through a protected,
+  loopback operator API. Stopping mining keeps synchronization running.
+- Actual nonce-hash attempts, average H/s while enabled, locally found blocks,
+  enabled time and process uptime. See [API semantics](api.md#local-mining-operator-api).
+- Opt-in native RubikCoin issuance: 8 decimals, a 42-million cap, initial subsidy
+  of 10 coins, halving every 2.1 million blocks and 100-block maturity for subsidy
+  and fees. Integer rounding yields 41,999,999.727 scheduled coins.
+- Fixed-difficulty genesis and a separate opt-in timed genesis with a bounded
+  60-block retarget toward 60-second spacing. See [timing](timing.md).
 
-A future block subsidy requires a separate protocol decision: native asset units,
-initial reward, issuance schedule and cap, maturity policy, consensus validation,
-versioning/migration and tests. Do not implement issuance as a UI balance increment.
+Legacy genesis remains fees-only: empty blocks earn zero. New RubikCoin chains
+start without genesis allocations. Test balances have no promised market value
+and do not carry into a future public network. See [monetary policy](rubikcoin.md).
 
-## GPU
+## Reading CPU measurements
 
-GPU support is feasible but absent. A compatible worker must hash the exact custom
-header bytes and domain, partition nonce ranges, cancel stale jobs and return
-solutions for independent node validation. CUDA would target NVIDIA; other hardware
-needs a suitable backend. First define a bounded external worker/job API and CPU
-reference vectors, then measure real hardware. Current low fixed difficulty is a
-local demonstration and not a useful GPU profitability benchmark. Existing Bitcoin
-miners are not automatically compatible with this custom protocol.
+The average divides actual search attempts by time spent enabled, including
+scheduling and timestamp waits but excluding pauses. It is neither instantaneous
+hashrate nor a CPU utilization percentage. Counters reset on restart. Pausing
+freezes every measurement except uptime. Locally found blocks remain counted
+after reorganization and must not be used to calculate canonical rewards.
+Verification hashes and imported blocks are excluded. Measurements describe only
+the selected process, never the whole network or all miners on the computer.
 
-## Pools
+## Next: external worker jobs
 
-A pool is useful when independent workers want to combine work and distribute
-rewards. It needs authenticated job distribution, share targets distinct from the
-network target, duplicate/stale-share handling, durable accounting, an explicit
-payout method and fees, transaction signing, and reorganization policy. It is not
-just a dashboard or Start pool button. Stratum V2 is a useful design reference, not
-a claim that this chain already supports it.
+Define exact header bytes and CPU reference vectors before a worker backend.
+Jobs need bounded lifetimes, non-overlapping nonce ranges, cancellation on a tip
+change, authentication, request limits and independent validation of every result.
+Reject duplicate, expired and wrong-target submissions. Exercise these rules with
+a CPU reference worker before introducing GPU concurrency.
 
-Suggested order: measured CPU telemetry and external jobs; reward/issuance and
-network difficulty decisions; GPU proof of concept; then a testnet pool with
-verifiable share accounting and payouts. None changes the current protocol until
-separately implemented and tested.
+## GPU and pools
 
-References: [CUDA programming guide](https://docs.nvidia.com/cuda/cuda-programming-guide/)
-and [Stratum V2 mining protocol](https://stratumprotocol.org/specification/05-mining-protocol/).
+GPU support is not implemented. A prototype must reproduce the exact custom
+header encoding and hash domain, then be measured on real hardware. The low
+difficulty local fixture is not a useful hardware throughput benchmark. Existing
+Bitcoin miners are not automatically compatible.
 
-Update: opt-in RubikCoin testnet issuance is now implemented. The fees-only remarks
-above describe legacy genesis. New genesis can enable the policy documented in
-[rubikcoin.md](rubikcoin.md); GPU, retargeting and pools remain future work.
+A pool is also not implemented. It requires share targets distinct from network
+targets, duplicate/stale-share rejection, durable accounting, an explicit payout
+policy, fees, signing and a reorganization policy. Build it after the worker API
+and a verified GPU prototype. The dashboard alone does not provide these services.
+
+Before public testnet: expand adversarial clock/retarget and partition tests,
+recovery drills, operational monitoring, sustained fuzzing and independent review.
+The timed mode remains experimental even when individual regression tests pass.

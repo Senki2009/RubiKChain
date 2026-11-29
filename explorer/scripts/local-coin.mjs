@@ -115,7 +115,15 @@ try {
     assert.equal((await fetch(`${origin}/api/mining/control`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://example.invalid' }, body: '{"enabled":true}' })).status, 403);
     assert.equal((await control({ enabled: true })).enabled, true);
     await until(async () => BigInt((await json(`${nodeUrl}/v1/status`)).height) > BigInt(status.height), 'mined reward');
-    assert.equal((await control({ enabled: false })).enabled, false);
+    const paused = await control({ enabled: false });
+    assert.equal(paused.enabled, false);
+    assert.ok(BigInt(paused.telemetry.attempts) >= BigInt(paused.telemetry.blocks_found));
+    assert.ok(BigInt(paused.telemetry.blocks_found) > 0n);
+    assert.equal(BigInt(paused.telemetry.average_hps), BigInt(paused.telemetry.attempts) * 1000n / BigInt(paused.telemetry.enabled_ms));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const frozen = (await control()).telemetry;
+    for (const key of ['attempts', 'blocks_found', 'enabled_ms', 'average_hps']) assert.equal(frozen[key], paused.telemetry[key]);
+    assert.ok(BigInt(frozen.uptime_ms) > BigInt(paused.telemetry.uptime_ms));
     const rewarded = await json(`${origin}/api/wallet?address=${spec.miner}`);
     assert.ok(BigInt(rewarded.account.locked_rewards) > 0n);
     assert.equal(rewarded.account.balance, '0');
@@ -168,12 +176,17 @@ try {
     launch(binary, ['run', configFile], root, 'node.log');
     const restarted = await until(() => json(`${nodeUrl}/v1/status`), 'node restart');
     assert.equal(restarted.tip, settled.status.tip);
-    assert.equal((await control()).enabled, false);
+    const reset = await control();
+    assert.equal(reset.enabled, false);
+    assert.equal(reset.telemetry.attempts, '0');
+    assert.equal(reset.telemetry.blocks_found, '0');
+    assert.equal(reset.telemetry.enabled_ms, '0');
+    assert.equal(reset.telemetry.average_hps, null);
     const restored = await json(`${origin}/api/wallet?address=${spec.miner}`);
     assert.deepEqual(restored.account, settled.account);
     assert.equal((await json(`${origin}/api/wallet?address=${payment.recipient}`)).account.balance, payment.amount);
     assert.equal((await json(`${nodeUrl}/v1/transactions/${submitted.id}`)).status, 'confirmed');
-    console.log('COIN CHECK PASSED: locked rewards, maturity, exact balances/fees, signed transfer, duplicate submission, history and database restart.');
+    console.log('COIN CHECK PASSED: CPU measurements, pause/restart counters, locked rewards, maturity, exact balances/fees, signed transfer, duplicate submission, history and database restart.');
     stop();
   } else console.log(`RubikCoin local test network is ready. Mining is paused.\nExplorer: ${origin}/explorer\nMining: ${origin}/mining\nWallet: ${origin}/wallet\nWatch address: ${spec.miner}\nThe default address is a PUBLIC FIXTURE; use setup-local-wallet.ps1 for your own test wallet. Rewards mature after 100 blocks.\nData and logs: ${data}\nCtrl+C stops this stack; the database is preserved.`);
 } catch (error) { console.error(error); stop(1); }

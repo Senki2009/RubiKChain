@@ -56,10 +56,12 @@ No JavaScript Number conversion of u64 heights/work is used.
 - Session events describe observed connection loss/restoration, first successful
   read, network changes and tip/height changes. A height jump is not a count of
   newly mined blocks. No events are seeded from fictional history.
-- Timestamp, node version and all-time miner blocks show **Not available**.
+- Legacy blocks have no timestamp; timed blocks expose Unix seconds. Node version
+  and all-time miner blocks remain unavailable.
   Summary responses do not supply per-record status; no status column is invented.
-- Addresses are public filters. There are no wallets, keys, signatures, rewards,
-  earnings, hashrate, mining switches or management requests in this panel.
+- Addresses are public filters, not proof of ownership. Monetary metadata is
+  displayed separately from process-local measurements. Optional start/stop and
+  CPU controls use the protected operator extension below.
 
 ## Future backend capabilities (proposals, not existing endpoints)
 
@@ -69,16 +71,14 @@ opaque snapshot-bound cursor, next cursor and reorganization invalidation semant
 The current account transaction index excludes miner fee credits and cannot serve
 as mining history. Do not derive earnings from account balance.
 
-Timestamps require a backend-defined timestamp field and documented units/source;
-the current protocol does not expose one. Node version requires a documented
-status field. These capabilities must be agreed with the Rust owner before adding
-routes or presenting them as implemented.
+Timed genesis exposes timestamp seconds and next-block target/work; legacy genesis
+does not have timestamps. Node version still requires a documented status field.
 
 `readMining` and TanStack Query isolate transport from presentation. A future
 authenticated SSE/WebSocket observer can validate events and invalidate these
 queries, retaining polling as a negotiated fallback. No streaming endpoint or
-fictional realtime is implemented. Mining controls require a separately reviewed,
-authenticated backend and are outside this read-only API.
+fictional realtime is implemented. Mining controls use the separate capability
+route below and are outside the public read-only monitoring API.
 
 ## Local verification
 
@@ -96,9 +96,18 @@ The operator route is disabled in demo and without a server capability. See
 `explorer/README.md` for loopback-only deployment and configuration.
 
 Rust `GET /v1/mining` requires `Authorization: Bearer <64-hex-token>` and returns
-`{enabled, miner, backend:"cpu", tick_ms, hashes_per_tick}`. POST accepts a nonempty
+`{enabled, miner, backend:"cpu", tick_ms, hashes_per_tick, telemetry}`. POST accepts a nonempty
 subset of `enabled` (boolean), `tick_ms` (integer 10–60000), `hashes_per_tick`
 (integer 1–4096). Unknown fields are rejected. A validated update is applied in
 one actor command and returns the acknowledged full state. Configuration is
 runtime-only. No GPU, pool, reward emission, payout-address changes or remote
 process execution is implied. Repeated desired-state commands are idempotent.
+
+`telemetry` contains decimal-string `attempts`, `blocks_found`, `uptime_ms`,
+`enabled_ms` and nullable decimal-string `average_hps`. The average is actual
+attempts divided by enabled wall time (including scheduling/timestamp waits),
+rounded down to whole H/s. It excludes pauses and freezes when stopped. All
+counters reset on restart; locally found blocks are not canonical reward totals.
+See [exact semantics](docs/api.md#local-mining-operator-api). The UI polls every
+five seconds, validates integer precision and hides unconfirmed measurements on
+connection errors. Older nodes may omit telemetry; controls remain usable.

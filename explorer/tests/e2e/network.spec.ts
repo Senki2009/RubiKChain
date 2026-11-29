@@ -1,5 +1,49 @@
 import { test, expect } from "@playwright/test";
 import { demoRead } from "../../src/lib/demo";
+import AxeBuilder from "@axe-core/playwright";
+
+test("CPU measurements preserve exact values, support older nodes and hide stale data", async ({ page }, testInfo) => {
+  let enabled = false;
+  let available = true;
+  let failed = false;
+  await page.route("**/api/mining/control", async route => {
+    if (failed) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Test node disconnected" }) });
+    if (route.request().method() === "POST") enabled = route.request().postDataJSON().enabled;
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({
+      enabled, miner: "ab".repeat(32), backend: "cpu", tick_ms: 250, hashes_per_tick: 1024,
+      ...(available ? { telemetry: { attempts: "9007199254740993", blocks_found: "3", uptime_ms: "2000", enabled_ms: "1000", average_hps: "9007199254740993" } } : {}),
+    }) });
+  });
+  await page.route("**/api/mining?**", async route => {
+    const resource = new URL(route.request().url()).searchParams.get("resource");
+    const data = resource === "network" ? { status: demoRead("/v1/status"), monetary: demoRead("/v1/monetary") }
+      : demoRead(resource === "status" ? "/v1/status" : "/v1/blocks");
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, mode: "demo", data }) });
+  });
+  await page.goto("/mining");
+  const control = page.getByRole("region", { name: "Mining control", exact: true });
+  await expect(control.getByText("9,007,199,254,740,993 H/s", { exact: true })).toBeVisible();
+  await expect(control.getByText("Mining stopped", { exact: true })).toBeVisible();
+  await control.getByRole("button", { name: "Start mining", exact: true }).click();
+  await expect(control.getByText("Mining active", { exact: true })).toBeVisible();
+  await control.getByRole("button", { name: "Stop mining", exact: true }).click();
+  await expect(control.getByText("Mining stopped", { exact: true })).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await control.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).include(".m-mining-control").analyze()).violations).toEqual([]);
+    await control.screenshot({ path: testInfo.outputPath(`cpu-measurements-${width}.png`) });
+  }
+  failed = true;
+  await expect(control.getByText("Measurements unconfirmed. Check the node connection.")).toBeVisible();
+  await expect(control.getByRole("definition")).toHaveCount(0);
+  failed = false;
+  available = false;
+  await control.getByRole("button", { name: "Check state", exact: true }).click();
+  await expect(control.getByText("Mining measurements are not available from this node.")).toBeVisible();
+  await expect(control.getByRole("button", { name: "Start mining", exact: true })).toBeEnabled();
+});
 
 test("timed mining reports next work and real header seconds rather than initial bits", async ({ page }) => {
   const base = demoRead("/v1/status") as Record<string, unknown>;

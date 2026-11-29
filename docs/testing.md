@@ -228,3 +228,23 @@ the separate Playwright suites cover the interfaces. It does not test public-net
 operation or timed consensus (the local preset uses fixed difficulty).
 The Explorer CI workflow now runs this check after the legacy live check. Local
 success does not establish the outcome of the remote GitHub Actions run.
+
+## Process-local CPU measurements
+
+Node unit tests check actual nonce-search counts, exhaustion at the nonce limit,
+pause/resume timing and exclusion of imported blocks. The HTTP control test checks
+that pause freezes attempts, average rate, enabled time and locally found blocks,
+while uptime continues. `npm run test:coin -- --skip-build` checks the same values
+through the Next.js proxy and confirms zeroed process counters after restart while
+chain balances and confirmed transfers survive.
+
+`tests/e2e/network.spec.ts` uses explicitly mocked measurements above JavaScript's
+safe integer range to check exact rendering, start/stop, loss of connection,
+older-node compatibility, desktop/mobile overflow and axe checks of the control
+section. These screenshots are synthetic test data, not measured CPU performance.
+Unit parsing tests reject malformed decimal strings and inconsistent rates.
+
+Next.js was updated from 16.4.3 to 16.4.6 after its security notice blocked build
+and dev startup. The lockfile contains the matching env/SWC packages. Local npm
+audit reports zero known advisories after the update; this is dependency evidence,
+not a complete security audit or proof of public-network readiness.
