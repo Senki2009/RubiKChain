@@ -23,6 +23,7 @@ fn config(dir: &std::path::Path) -> Config {
         },
         miner: [3; 32],
         mining: false,
+        mining_backend: Default::default(),
         tick_ms: 10,
         hashes_per_tick: 64,
         pool_entries: 10,

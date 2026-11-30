@@ -160,6 +160,9 @@ pub async fn start_with_control(
         .route("/v1/status", get(status))
         .route("/v1/monetary", get(monetary))
         .route("/v1/mining", get(mining_status).post(mining_control))
+        .route("/v1/mining/jobs", axum::routing::post(issue_work))
+        .route("/v1/mining/jobs/{id}", get(check_work).delete(cancel_work))
+        .route("/v1/mining/solutions", axum::routing::post(submit_work))
         .route("/v1/mempool", get(mempool))
         .route("/v1/blocks", get(blocks))
         .route("/v1/blocks/{id}", get(block))
@@ -223,6 +226,70 @@ async fn mining_status(State(app): State<App>, headers: HeaderMap) -> ApiResult 
         .await
         .map(Json)
         .map_err(unavailable)
+}
+async fn work_request(app: App, headers: HeaderMap, work: crate::mining_jobs::Work) -> ApiResult {
+    authorize_control(&app, &headers)?;
+    app.handle
+        .request(|reply| Command::Work(work, reply))
+        .await
+        .map_err(unavailable)?
+        .map(Json)
+        .map_err(|error| match error {
+            crate::mining_jobs::WorkError::Conflict(message) => {
+                ApiError(StatusCode::CONFLICT, message.into())
+            }
+            crate::mining_jobs::WorkError::Invalid(message) => bad(message),
+            crate::mining_jobs::WorkError::Capacity => ApiError(
+                StatusCode::TOO_MANY_REQUESTS,
+                "all job slots occupied".into(),
+            ),
+        })
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EmptyWork {}
+async fn issue_work(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(_): Json<EmptyWork>,
+) -> ApiResult {
+    work_request(app, headers, crate::mining_jobs::Work::Issue).await
+}
+async fn check_work(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult {
+    work_request(app, headers, crate::mining_jobs::Work::Check(hash(&id)?)).await
+}
+async fn cancel_work(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult {
+    work_request(app, headers, crate::mining_jobs::Work::Cancel(hash(&id)?)).await
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkSolution {
+    job_id: String,
+    nonce: String,
+}
+async fn submit_work(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<WorkSolution>,
+) -> ApiResult {
+    let nonce: u64 = input.nonce.parse().map_err(|_| bad("invalid nonce"))?;
+    if nonce.to_string() != input.nonce {
+        return Err(bad("expected canonical decimal nonce"));
+    }
+    work_request(
+        app,
+        headers,
+        crate::mining_jobs::Work::Submit(hash(&input.job_id)?, nonce),
+    )
+    .await
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

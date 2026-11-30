@@ -14,7 +14,8 @@ export const miningSettings = z.object({
 export const miningCommand = miningSettings.partial().extend({ enabled: z.boolean().optional() }).strict()
   .refine(value => Object.values(value).some(v => v !== undefined), "Provide a mining command.");
 export const miningState = miningSettings.extend({
-  enabled: z.boolean(), miner: z.string().regex(/^[0-9a-f]{64}$/), backend: z.literal("cpu"),
+  enabled: z.boolean(), miner: z.string().regex(/^[0-9a-f]{64}$/), backend: z.enum(["cpu", "external"]),
   telemetry: miningTelemetry.optional(),
+  external_blocks_accepted: counter.optional(),
 });
 export type MiningCommand = z.infer<typeof miningCommand>;

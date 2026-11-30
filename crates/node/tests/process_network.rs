@@ -50,6 +50,7 @@ fn three_processes_exchange_mine_and_sync_a_late_observer() {
             genesis: genesis.clone(),
             miner: [3; 32],
             mining: i == 1,
+            mining_backend: Default::default(),
             tick_ms: 100,
             hashes_per_tick: 256,
             pool_entries: 100,

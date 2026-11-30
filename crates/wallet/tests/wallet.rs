@@ -286,6 +286,7 @@ async fn wallet_cli_sends_signed_transfer_and_reports_mining_and_restart() {
     let path = dir.path().join("wallet.rubik-wallet");
     wallet.save_new(&path).unwrap();
     let cfg = rubik_node::Config {
+        mining_backend: Default::default(),
         api: None,
         database: dir.path().join("node.redb").to_string_lossy().into_owned(),
         genesis: rubik_core::Genesis {

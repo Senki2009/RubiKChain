@@ -27,7 +27,7 @@ export function MiningControl({ demo }: { demo: boolean }) {
     onSettled: () => { void client.invalidateQueries({ queryKey: ["mining-control"] }); },
   });
   const uncertain = query.isError || command.isError;
-  const label = demo ? "Unavailable in demo" : command.isPending ? "Applying command…" : uncertain ? "State unconfirmed" : query.data ? query.data.enabled ? "Mining active" : "Mining stopped" : "Connecting…";
+  const label = demo ? "Unavailable in demo" : command.isPending ? "Applying command…" : uncertain ? "State unconfirmed" : query.data ? query.data.backend === "external" ? query.data.enabled ? "Worker jobs enabled" : "Worker jobs stopped" : query.data.enabled ? "Mining active" : "Mining stopped" : "Connecting…";
   const disabled = demo || !query.data || query.isError || command.isPending || command.isError;
   return <section className="m-mining-control" aria-labelledby="mining-control-title">
     <div>
@@ -36,8 +36,8 @@ export function MiningControl({ demo }: { demo: boolean }) {
       {query.data && <p className="m-control-address">Controlled miner <code>{query.data.miner}</code></p>}
       <p className="m-control-state" role="status">{label}</p>
       {(query.isError || command.isError) && <p role="alert">{(command.error || query.error)?.message}</p>}
-      <p className="m-muted">Uses this computer’s CPU. Changes last until the node restarts. The address filter below does not change the controlled miner.</p>
-      {query.data?.telemetry && !uncertain ? <>
+      <p className="m-muted">{query.data?.backend === "external" ? "External worker mode. Start enables jobs; Stop cancels all jobs. The worker runs separately from this page." : "Uses this computer’s CPU. Changes last until the node restarts."} The address filter below does not change the controlled miner.</p>
+      {query.data?.backend === "external" && !uncertain ? <p className="m-muted">Worker hashrate is measured by the worker, not this node. CPU workload settings do not apply in external mode.</p> : query.data?.telemetry && !uncertain ? <>
         <dl className="m-telemetry" aria-label="CPU mining measurements">
           <div><dt>Average while enabled</dt><dd>{query.data.telemetry.average_hps === null ? "Waiting for measurement" : `${BigInt(query.data.telemetry.average_hps).toLocaleString("en-US")} H/s`}</dd></div>
           <div><dt>Hash attempts</dt><dd>{BigInt(query.data.telemetry.attempts).toLocaleString("en-US")}</dd></div>
@@ -53,7 +53,7 @@ export function MiningControl({ demo }: { demo: boolean }) {
       <button disabled={disabled || !query.data?.enabled} onClick={() => command.mutate({ enabled: false })}><Square size={16} aria-hidden="true" />Stop mining</button>
       {uncertain && <button disabled={query.isFetching} onClick={async () => { command.reset(); await query.refetch(); }}><RefreshCw size={16} aria-hidden="true" />Check state</button>}
     </div>
-    {query.data && <form className="m-settings" onSubmit={event => {
+    {query.data && query.data.backend === "cpu" && <form className="m-settings" onSubmit={event => {
       event.preventDefault();
       const parsed = miningSettings.safeParse({ tick_ms: Number(draft?.tick_ms ?? query.data.tick_ms), hashes_per_tick: Number(draft?.hashes_per_tick ?? query.data.hashes_per_tick) });
       if (!parsed.success) { setValidation("Use whole numbers: 10–60,000 ms and 1–4,096 hashes."); return; }

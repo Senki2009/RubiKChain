@@ -186,6 +186,11 @@ or null when enabled time rounds to zero milliseconds. It is a lifetime average,
 not instantaneous or network hashrate. On pause all fields except uptime freeze;
 all counters reset on restart. No new public monitoring endpoint is introduced.
 
+`backend` is `cpu` or `external`, selected at node startup by `mining_backend`.
+External mode keeps built-in hash counters at zero and reports a separate
+`external_blocks_accepted` decimal counter. Start/Stop gates external jobs too.
+The same protected capability authorizes the [worker job API](worker-api.md).
+
 ## Monetary metadata
 
 `GET /v1/monetary` returns policy, native asset, decimals, max_supply, minted,

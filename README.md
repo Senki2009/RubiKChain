@@ -20,6 +20,7 @@
 | RubikCoin | Optional genesis policy with subsidy, halvings, maturity and a supply cap |
 | RubikScan | Live blocks, transactions, accounts, search, paginated transfer history and mempool inspection |
 | Mining panel | Start/stop one local miner, CPU presets, measured attempts, average H/s and process uptime |
+| External worker | Bounded authenticated jobs, independent CPU reference client, stale-work rejection |
 | Web wallet | Live spendable/locked balances, transfer history and local signing flow |
 | CLI wallet | Encrypted key files, offline signing, submission and balance queries |
 
@@ -50,6 +51,10 @@ Rewards unlock after 100 blocks. This preset uses fixed difficulty, not timed co
 Ports `3000`, `41021` and `42021` must be free. Ctrl+C stops the stack and preserves
 `target/rubikcoin-local/`. Existing legacy data is not migrated or overwritten.
 Use `npm run test:coin` for an isolated build/start/mine/stop/restart check.
+
+Use `npm run local:coin -- --external` for the separate reference CPU worker,
+controlled by the same Start/Stop buttons. GPU support remains future work.
+[Job protocol and checks →](docs/worker-api.md)
 
 ### Website and three legacy local nodes
 
@@ -126,7 +131,7 @@ The live check requires a built Rust node (`cargo build --locked -p rubik-node` 
 These are planned engineering stages, not a release-date commitment.
 
 1. **Validate timed consensus.** The opt-in implementation is available; expand adversarial clock/retarget simulations and multi-node partition tests before treating it as a public-network policy.
-2. **External worker API.** CPU measurements and monetary metadata are available in the interfaces. Next: bounded, cancellable jobs, exact CPU reference vectors and independent validation of submitted solutions.
+2. **Worker load testing.** Bounded external jobs, exact header vectors and a CPU reference client are implemented. Next: sustained concurrent-worker and cancellation/recovery tests before a GPU backend.
 3. **Operator verification.** Exercise restart, pause/resume, recovery and read-only phone access; keep local controls private. CPU measurements reset on restart and are not network hashrate or canonical reward totals.
 4. **GPU proof of concept.** Implement and benchmark a backend against the CPU reference and exact header encoding.
 5. **Pool testnet.** Add share validation, duplicate/stale work handling, durable accounting and an explicit payout policy.

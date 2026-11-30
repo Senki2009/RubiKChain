@@ -29,13 +29,13 @@ after reorganization and must not be used to calculate canonical rewards.
 Verification hashes and imported blocks are excluded. Measurements describe only
 the selected process, never the whole network or all miners on the computer.
 
-## Next: external worker jobs
+## Implemented: external worker jobs
 
-Define exact header bytes and CPU reference vectors before a worker backend.
-Jobs need bounded lifetimes, non-overlapping nonce ranges, cancellation on a tip
-change, authentication, request limits and independent validation of every result.
-Reject duplicate, expired and wrong-target submissions. Exercise these rules with
-a CPU reference worker before introducing GPU concurrency.
+[Worker v1](worker-api.md) provides exact header bytes, independent CPU vectors,
+bounded leases, non-overlapping ranges, tip/Stop invalidation and node validation.
+It uses the loopback operator capability. Next: sustained concurrent-client and
+recovery tests, then GPU work on real hardware. No pool or public worker service
+is implied by this local API.
 
 ## GPU and pools
 

@@ -96,7 +96,10 @@ The operator route is disabled in demo and without a server capability. See
 `explorer/README.md` for loopback-only deployment and configuration.
 
 Rust `GET /v1/mining` requires `Authorization: Bearer <64-hex-token>` and returns
-`{enabled, miner, backend:"cpu", tick_ms, hashes_per_tick, telemetry}`. POST accepts a nonempty
+`{enabled, miner, backend, tick_ms, hashes_per_tick, telemetry, external_blocks_accepted}`.
+`backend` is `cpu` (default) or `external`, configured at node startup. External
+mode hides built-in CPU controls/metrics in the panel; Start/Stop gates the
+[worker API](docs/worker-api.md) with the same capability. POST accepts a nonempty
 subset of `enabled` (boolean), `tick_ms` (integer 10–60000), `hashes_per_tick`
 (integer 1–4096). Unknown fields are rejected. A validated update is applied in
 one actor command and returns the acknowledged full state. Configuration is

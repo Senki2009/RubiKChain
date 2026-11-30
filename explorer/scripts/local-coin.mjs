@@ -10,8 +10,9 @@ import assert from 'node:assert/strict';
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(app, '..');
 const args = process.argv.slice(2);
-if (args.some(arg => !['--check', '--skip-build'].includes(arg))) throw Error('Unknown argument');
+if (args.some(arg => !['--check', '--skip-build', '--external'].includes(arg))) throw Error('Unknown argument');
 const checking = args.includes('--check');
+const external = args.includes('--external');
 mkdirSync(resolve(root, 'target'), { recursive: true });
 const data = checking ? mkdtempSync(resolve(root, 'target/rubikcoin-check-')) : resolve(root, 'target/rubikcoin-local');
 const origin = 'http://localhost:3000';
@@ -94,11 +95,14 @@ try {
   assert.match(spec.miner, /^[0-9a-f]{64}$/);
   env.RUBIK_MINER_ADDRESS = spec.miner;
   assert.equal(config.mining, false, 'Keep mining:false in the launcher configuration; use the panel to start mining.');
-  await launch(binary, ['check-config', configFile], root).done;
-  const node = launch(binary, ['run', configFile], root, 'node.log');
+  const runConfig = external ? resolve(nodeDir, 'worker-node.json') : configFile;
+  if (external) writeFileSync(runConfig, JSON.stringify({ ...config, mining_backend: 'external' }, null, 2));
+  await launch(binary, ['check-config', runConfig], root).done;
+  const node = launch(binary, ['run', runConfig], root, 'node.log');
   const status = await until(() => json(`${nodeUrl}/v1/status`), 'node');
   launch(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', '3000'], app, 'website.log');
   await until(() => control(), 'website');
+  const worker = external ? launch(process.execPath, [resolve(root, 'scripts/cpu-worker.mjs')], root, 'worker.log') : null;
   assert.equal((await control()).enabled, false);
   for (const scope of ['explorer', 'mining']) {
     const network = await json(`${origin}/api/${scope}?resource=network`);
@@ -118,8 +122,14 @@ try {
     const paused = await control({ enabled: false });
     assert.equal(paused.enabled, false);
     assert.ok(BigInt(paused.telemetry.attempts) >= BigInt(paused.telemetry.blocks_found));
-    assert.ok(BigInt(paused.telemetry.blocks_found) > 0n);
-    assert.equal(BigInt(paused.telemetry.average_hps), BigInt(paused.telemetry.attempts) * 1000n / BigInt(paused.telemetry.enabled_ms));
+    if (external) {
+      assert.equal(paused.backend, 'external');
+      assert.ok(BigInt(paused.external_blocks_accepted) > 0n);
+      assert.equal(paused.telemetry.attempts, '0');
+    } else {
+      assert.ok(BigInt(paused.telemetry.blocks_found) > 0n);
+      assert.equal(BigInt(paused.telemetry.average_hps), BigInt(paused.telemetry.attempts) * 1000n / BigInt(paused.telemetry.enabled_ms));
+    }
     await new Promise(resolve => setTimeout(resolve, 100));
     const frozen = (await control()).telemetry;
     for (const key of ['attempts', 'blocks_found', 'enabled_ms', 'average_hps']) assert.equal(frozen[key], paused.telemetry[key]);
@@ -170,10 +180,11 @@ try {
     assert.equal(BigInt(settled.account.locked_rewards), 100n * 1000000000n + BigInt(payment.fee));
     assert.ok(settled.history.items.some(item => item.transaction.id === submitted.id));
     assert.equal(settled.pool.items.some(tx => tx.id === submitted.id), false);
+    if (worker) { worker.expectedExit = true; worker.kill('SIGTERM'); await worker.done; }
     node.expectedExit = true;
     node.kill('SIGTERM');
     await node.done;
-    launch(binary, ['run', configFile], root, 'node.log');
+    launch(binary, ['run', runConfig], root, 'node.log');
     const restarted = await until(() => json(`${nodeUrl}/v1/status`), 'node restart');
     assert.equal(restarted.tip, settled.status.tip);
     const reset = await control();
@@ -186,7 +197,7 @@ try {
     assert.deepEqual(restored.account, settled.account);
     assert.equal((await json(`${origin}/api/wallet?address=${payment.recipient}`)).account.balance, payment.amount);
     assert.equal((await json(`${nodeUrl}/v1/transactions/${submitted.id}`)).status, 'confirmed');
-    console.log('COIN CHECK PASSED: CPU measurements, pause/restart counters, locked rewards, maturity, exact balances/fees, signed transfer, duplicate submission, history and database restart.');
+    console.log(`COIN CHECK PASSED (${external ? 'external worker' : 'built-in CPU'}): measurements, pause/restart counters, locked rewards, maturity, exact balances/fees, signed transfer, duplicate submission, history and database restart.`);
     stop();
   } else console.log(`RubikCoin local test network is ready. Mining is paused.\nExplorer: ${origin}/explorer\nMining: ${origin}/mining\nWallet: ${origin}/wallet\nWatch address: ${spec.miner}\nThe default address is a PUBLIC FIXTURE; use setup-local-wallet.ps1 for your own test wallet. Rewards mature after 100 blocks.\nData and logs: ${data}\nCtrl+C stops this stack; the database is preserved.`);
 } catch (error) { console.error(error); stop(1); }

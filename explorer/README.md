@@ -224,6 +224,13 @@ cryptographic verification. Core changes require coordination with its owner.
 
 ### Local mining controls
 
+`npm run local:coin -- --external` starts a separate reference CPU worker with
+the protected job API. Start/Stop enables or cancels its jobs. The panel identifies
+external mode and hides built-in CPU settings/measurements. The normal config and
+reward address are preserved; use the command without this flag for built-in CPU.
+`npm run test:worker` checks the isolated external-worker stack.
+See [worker protocol](../docs/worker-api.md).
+
 `npm run local` enables `/mining` start/stop and CPU workload settings for **node2 only**.
 It generates an ephemeral 256-bit server capability, starts all services on loopback,
 and supplies the capability only to server processes. The public address filter does

@@ -1,0 +1,105 @@
+# External CPU worker (experimental v1)
+
+The node owns the candidate block, transactions, target and configured reward
+address. A worker receives exact header bytes and may submit only a nonce. This
+is a local job protocol, not GPU support, Stratum or a mining pool.
+
+## Start the complete local stack
+
+From `explorer/`:
+
+```sh
+npm run local:coin -- --external
+```
+
+The launcher builds the node/site, starts one reference CPU worker, and shares an
+ephemeral capability only through child-process environments. Mining starts
+paused. Use Start/Stop on `/mining`; Stop invalidates all outstanding jobs and the
+worker waits for new work. Ctrl+C stops the stack. Worker output is in
+`target/rubikcoin-local/worker.log`. The launcher creates `worker-node.json` beside
+the normal node config, using the same database and reward address. It does not
+rewrite the normal CPU configuration. Run `npm run local:coin` to use built-in CPU
+mining again. Backend selection does not change genesis or monetary policy.
+
+For manual integration, set `mining_backend` to `external` in node configuration
+(default `cpu`), enable mining, and supply the same `RUBIK_MINING_CONTROL_TOKEN`
+to node and worker processes. Run `node scripts/cpu-worker.mjs [--once]` from the
+root, with `RUBIK_WORKER_URL=http://127.0.0.1:42021`. The worker accepts only
+loopback HTTP origins, never follows redirects, bounds responses to 8 KiB and
+uses three-second request timeouts. Keep the capability out of URLs, source,
+browser code and logs. The capability also authorizes local start/stop; it is
+not a separately restricted permission for untrusted workers.
+
+## HTTP contract
+
+All routes require `Authorization: Bearer <64-hex-token>` and an enabled operator
+API. Existing loopback binding, Origin checks, 4-KiB request limit, 32 concurrent
+requests, 120 requests/second and five-second handler timeout remain in effect.
+No website or phone proxy exposes these routes.
+
+| Route | Body / result |
+| --- | --- |
+| `POST /v1/mining/jobs` | `{}` creates a lease |
+| `GET /v1/mining/jobs/{job_id}` | Checks the lease and returns its remaining time |
+| `DELETE /v1/mining/jobs/{job_id}` | Cancels the lease; returns `{"cancelled":true}` |
+| `POST /v1/mining/solutions` | `{"job_id":"<64-hex>","nonce":"<u64 decimal>"}` |
+
+Unknown body fields are rejected. Statuses: 401 missing/wrong capability; 403
+disabled capability or denied Origin; 400 malformed nonce, out-of-range nonce or
+invalid PoW; 422 invalid JSON shape; 409 unavailable external mode, paused mining,
+unknown/expired/cancelled/consumed job, stale parent or a timed-chain clock wait;
+429 occupied job slots or request limits; 503 actor unavailable. A timeout or
+connection loss during submission has an unknown outcome: inspect the computed
+block ID instead of assuming rejection. The reference client exits on transport
+failure and does not resubmit a solution automatically.
+
+A job contains:
+
+| Field | Meaning |
+| --- | --- |
+| `version`, `algorithm` | JSON integer `1`, string `sha256` (single SHA-256) |
+| `job_id` | Opaque process-local 64-hex ID; invalid across restart |
+| `parent`, `miner`, `target` | 64-hex values; target compared as unsigned big-endian bytes |
+| `height` | Exact decimal string |
+| `header_hex` | Exact consensus header bytes, including domain prefix |
+| `nonce_offset` | JSON integer byte offset of the eight-byte little-endian nonce |
+| `nonce_start`, `nonce_end` | Inclusive assigned u64 range, decimal strings |
+| `expires_in_ms` | Remaining monotonic lease time, decimal string; at most 10,000 |
+
+Headers have 206 bytes in legacy format (nonce offset 198) and 220 bytes with
+timestamps (offset 204; timestamp follows the nonce). Replace only those eight
+nonce bytes. SHA-256 of the entire header must be lexicographically <= target.
+Canonical fixed header/hash vectors are checked independently in Rust and Node.js.
+
+At most four leases exist per node; each assigns 65,536 nonces. Ranges are
+disjoint until invalidation. Cancelled/expired ranges are not reused within that
+allocation cycle. Any canonical tip change, accepted solution, Stop or restart
+invalidates outstanding work. Pending transaction arrivals do not revoke an
+otherwise valid template; new jobs can include them. Built-in mining is disabled
+in external mode. The node checks range, proof, parent, timestamp, commitments,
+transactions and state through its normal consensus/storage path before replying
+`{"accepted":true,"block_id":"<hash>","height":"<decimal>"}`.
+
+Node telemetry counts only built-in search attempts. `external_blocks_accepted`
+in protected mining status counts accepted worker blocks since process start,
+including blocks later removed by a reorganization; it is not a reward total.
+The reference client reports per-job attempts and elapsed milliseconds, polls
+lease validity at most every 250 ms during search, yields every 1,024 attempts,
+and waits 100 ms between jobs. Cancellation stops acceptance immediately at the
+actor; a worker may still execute a small batch before observing it.
+
+## Checks and limitations
+
+```sh
+cargo test --locked -p rubik-node
+cargo build --locked -p rubik-node
+node --test scripts/tests/cpu-worker.test.mjs
+node scripts/check-worker.mjs
+cd explorer
+npm run test:worker -- --skip-build
+```
+
+The isolated integration checks both header formats and RubikCoin reward maturity
+and transfer behavior. This is a correctness reference, not an optimized hardware
+benchmark. There is no remote-worker authentication, worker identity/accounting,
+share difficulty, pool payout mechanism, GPU backend or multi-host stress evidence.

@@ -248,3 +248,20 @@ Next.js was updated from 16.4.3 to 16.4.6 after its security notice blocked buil
 and dev startup. The lockfile contains the matching env/SWC packages. Local npm
 audit reports zero known advisories after the update; this is dependency evidence,
 not a complete security audit or proof of public-network readiness.
+
+## External worker jobs
+
+The node suite covers bounded leases, exact header/hash vectors, capability and
+Origin checks, invalid/out-of-range proofs, duplicate solutions, cancellation,
+Stop/resume, canonical branch replacement and restart. The independent Node.js
+reference checks the same legacy/timed vectors. `node scripts/check-worker.mjs`
+starts isolated nodes and verifies actual worker solutions and locked RubikCoin
+rewards for both header formats. `npm run test:worker -- --skip-build` exercises
+the production website proxy, external mining through maturity, a signed transfer,
+pause and node database restart. The worker is stopped before the deliberate
+restart; automatic client reconnect is not claimed. `test:coin` checks built-in
+CPU behavior separately. The Explorer CI workflow includes both worker checks.
+
+The browser network suite checks Start/Stop in external mode and that built-in
+CPU settings/measurements are not displayed as external-worker measurements.
+Sustained concurrent-worker stress and real GPU measurements remain future work.

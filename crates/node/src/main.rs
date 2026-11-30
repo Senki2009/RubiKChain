@@ -159,6 +159,7 @@ fn demo_config() -> rubik_node::Config {
         },
         miner: SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes(),
         mining: true,
+        mining_backend: Default::default(),
         tick_ms: 100,
         hashes_per_tick: 256,
         pool_entries: 1024,

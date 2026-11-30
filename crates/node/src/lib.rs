@@ -11,8 +11,17 @@ use tokio::{
 type Reply<T> = oneshot::Sender<Result<T, String>>;
 pub mod api;
 mod identity;
+mod mining_jobs;
 mod mining_metrics;
 pub mod network;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MiningBackend {
+    #[default]
+    Cpu,
+    External,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +32,8 @@ pub struct Config {
     pub genesis: Genesis,
     pub miner: Address,
     pub mining: bool,
+    #[serde(default)]
+    pub mining_backend: MiningBackend,
     pub tick_ms: u64,
     pub hashes_per_tick: u64,
     pub pool_entries: usize,
@@ -87,6 +98,7 @@ enum Command {
     Mining(bool, Reply<()>),
     MiningStatus(Reply<serde_json::Value>),
     ConfigureMining(api::MiningInput, Reply<serde_json::Value>),
+    Work(mining_jobs::Work, Reply<mining_jobs::WorkResult>),
     Shutdown(Reply<()>),
 }
 
@@ -129,6 +141,7 @@ impl Handle {
 }
 
 struct Node {
+    jobs: mining_jobs::Jobs,
     metrics: mining_metrics::MiningMetrics,
     store: ChainStore,
     pool: Mempool,
@@ -139,7 +152,8 @@ impl Node {
         serde_json::json!({
             "enabled": enabled, "miner": hex::encode(config.miner),
             "tick_ms": config.tick_ms, "hashes_per_tick": config.hashes_per_tick,
-            "backend": "cpu", "telemetry": self.metrics.snapshot(std::time::Instant::now())
+            "backend": config.mining_backend, "telemetry": self.metrics.snapshot(std::time::Instant::now()),
+            "external_blocks_accepted": self.jobs.accepted.to_string()
         })
     }
     fn status(&self) -> Status {
@@ -188,6 +202,7 @@ impl Node {
             }
             self.pool.reconcile(self.store.ledger(), disconnected);
             self.candidate = None;
+            self.jobs.invalidate();
             tracing::info!(event="tip_changed", height=self.store.ledger().height, tip=%hex::encode(self.store.ledger().tip), pending=self.pool.len());
         }
         Ok(block.id())
@@ -261,7 +276,10 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
     }
     let store = ChainStore::open(&config.database, &config.genesis).map_err(|e| e.to_string())?;
     let mut node = Node {
-        metrics: mining_metrics::MiningMetrics::new(config.mining),
+        jobs: mining_jobs::Jobs::default(),
+        metrics: mining_metrics::MiningMetrics::new(
+            config.mining && config.mining_backend == MiningBackend::Cpu,
+        ),
         store,
         pool: Mempool::new(config.pool_entries, config.pool_bytes),
         candidate: None,
@@ -319,13 +337,23 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
                         let _ = reply.send(Ok(node.store.ledger().state.0.get(&address).cloned()));
                     }
                     Some(Command::Mining(enabled, reply)) => {
-                        node.metrics.set_enabled(enabled, std::time::Instant::now());
+                        node.metrics.set_enabled(enabled && config.mining_backend == MiningBackend::Cpu, std::time::Instant::now());
+                        if !enabled { node.jobs.invalidate(); }
                         mining = enabled;
                         node.candidate = None;
                         let _ = reply.send(Ok(()));
                     }
                     Some(Command::MiningStatus(reply)) => {
                         let _ = reply.send(Ok(node.mining_status(&config, mining)));
+                    }
+                    Some(Command::Work(work, reply)) => {
+                        let result = node.work(&config, mining, work, std::time::Instant::now());
+                        let accepted = result.as_ref().is_ok_and(|v| v["accepted"] == true);
+                        let _ = reply.send(Ok(result));
+                        if accepted {
+                            mined += 1;
+                            if config.stop_after_blocks.is_some_and(|limit| mined >= limit) { break; }
+                        }
                     }
                     Some(Command::ConfigureMining(input, reply)) => {
                         if let Some(ms) = input.tick_ms {
@@ -335,7 +363,8 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
                         }
                         if let Some(hashes) = input.hashes_per_tick { config.hashes_per_tick = hashes; }
                         if let Some(enabled) = input.enabled {
-                            node.metrics.set_enabled(enabled, std::time::Instant::now());
+                            node.metrics.set_enabled(enabled && config.mining_backend == MiningBackend::Cpu, std::time::Instant::now());
+                            if !enabled { node.jobs.invalidate(); }
                             mining = enabled;
                             node.candidate = None;
                         }
@@ -359,7 +388,7 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
                 _ = network_tick.tick(), if network.is_some() => {
                     if let Some(net) = &mut network { net.maintain(&node); }
                 },
-                _ = tick.tick(), if mining => {
+                _ = tick.tick(), if mining && config.mining_backend == MiningBackend::Cpu => {
                     if node.mine_tick(&config)? {
                         mined += 1;
                         if config.stop_after_blocks.is_some_and(|limit| mined >= limit) { break; }
@@ -399,6 +428,7 @@ mod tests {
         let mut other = Block::candidate(store.ledger(), [2; 32], vec![]).unwrap();
         other.mine(100_000).unwrap();
         let mut node = Node {
+            jobs: mining_jobs::Jobs::default(),
             metrics: mining_metrics::MiningMetrics::new(false),
             store,
             pool: Mempool::new(10, 100_000),
@@ -426,6 +456,7 @@ mod tests {
         expected.mine(100_000).unwrap();
         let count = expected.header.nonce as u128 + 1;
         let mut node = Node {
+            jobs: mining_jobs::Jobs::default(),
             store,
             pool: Mempool::new(10, 10000),
             candidate: None,
@@ -437,6 +468,7 @@ mod tests {
             genesis,
             miner: [1; 32],
             mining: true,
+            mining_backend: Default::default(),
             tick_ms: 10,
             hashes_per_tick: 1,
             pool_entries: 10,

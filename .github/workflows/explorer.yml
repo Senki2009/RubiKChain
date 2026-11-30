@@ -18,6 +18,8 @@ jobs:
           cache-dependency-path: explorer/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: node --test scripts/tests/cpu-worker.test.mjs
+        working-directory: .
       - run: npm run typecheck
       - run: npm run build
       - uses: dtolnay/rust-toolchain@stable
@@ -28,3 +30,6 @@ jobs:
         working-directory: .
       - run: npm run test:live -- --skip-build
       - run: npm run test:coin -- --skip-build
+      - run: node scripts/check-worker.mjs
+        working-directory: .
+      - run: npm run test:worker -- --skip-build

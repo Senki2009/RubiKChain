@@ -26,6 +26,7 @@ fn config(dir: &std::path::Path, name: &str, seeds: Vec<String>) -> Config {
         },
         miner: [3; 32],
         mining: false,
+        mining_backend: Default::default(),
         tick_ms: 30,
         hashes_per_tick: 64,
         pool_entries: 100,
