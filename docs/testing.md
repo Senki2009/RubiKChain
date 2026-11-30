@@ -290,4 +290,33 @@ reports its block ID without automatic retry or capability disclosure.
 The 2026-12-01 local 20-second-per-cohort run passed with 37, 110 and 42 accepted blocks
 respectively. These are single-machine fixture results, not hashrate measurements.
 The default-duration load check is included in CI; longer endurance, multi-host
-stress, timed-mode concurrency/retarget tests and real GPU measurements remain.
+stress and real GPU measurements remain.
+
+## Timed workers and retarget boundaries
+
+`cargo test --locked -p rubik-node --test mining_jobs` also covers concurrent
+worker solutions at height 60 for both fast and slow histories. Exactly one
+sibling is accepted, the boundary contributes old-target work, and height 61
+requires the new target. An otherwise mined block with the old target is rejected
+without revoking the valid job. Restart must preserve target/work and invalidate
+old leases. A separate branch test replaces a 70-block branch with a heavier
+65-block branch, rejects the old worker solution and issues work using the new
+parent's target. An admissible future parent forces jobs to wait; Stop/Start
+cannot fabricate a later timestamp to bypass that wait. Historical fixture
+blocks are explicitly constructed; these tests do not simulate independent clocks.
+
+`node scripts/check-worker-timed.mjs` starts four real CPU worker processes on a
+fresh timed RubikCoin node and runs through height 62 using actual wall-clock
+timestamps. It has a 180-second progress deadline and normally takes roughly a
+minute or more. After Stop it reads every canonical block, reconciles worker
+receipts, and uses an independent BigInt retarget/work calculation to check the
+height-60/61 transition, parent continuity, increasing timestamps, PoW target
+comparison and accumulated work. It checks locked issuance, then restarts the
+node with an outstanding solution and accepts a fresh post-restart job at the
+persisted target. This scenario is also in Explorer CI.
+
+The local run crossed from work 16 to 64 and reached height 62 with cumulative
+work 1088; all four workers contributed accepted blocks. This is one local
+correctness run, not evidence of network-wide clock safety or GPU performance.
+Partition, adversarial clock/retarget simulations, longer endurance and independent
+review are still required before a public-network policy is selected.

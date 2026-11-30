@@ -105,6 +105,8 @@ node scripts/check-worker.mjs
 node scripts/check-worker-load.mjs
 # Longer local run: three worker cohorts, 60 seconds each, plus protocol checks.
 node scripts/check-worker-load.mjs --seconds 60
+# Four real workers through the timed height-60/61 retarget; allow up to 3 minutes.
+node scripts/check-worker-timed.mjs
 cd explorer
 npm run test:worker -- --skip-build
 ```
@@ -117,5 +119,9 @@ accepted blocks per worker and reconciles receipts with canonical height growth.
 `--seconds` accepts 1..600 (default 10) per cohort: four workers, eight workers,
 then four workers after restart. This is local correctness evidence, not an
 optimized hardware benchmark or a guarantee of long-running/multi-host stability.
+The timed check crosses a full epoch with four real processes, independently
+checks target/work arithmetic, locked issuance and restoration after restart.
+Rust HTTP scenarios additionally cover both retarget directions, heavier-branch
+job invalidation and waiting for a parent timestamp ahead of the local clock.
 There is no remote-worker authentication, worker identity/accounting, share
 difficulty, pool payout mechanism or GPU backend.

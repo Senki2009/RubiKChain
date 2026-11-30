@@ -34,6 +34,8 @@ jobs:
         working-directory: .
       - run: node scripts/check-worker-load.mjs
         working-directory: .
+      - run: node scripts/check-worker-timed.mjs
+        working-directory: .
       - run: npm run test:worker -- --skip-build
         env:
           # The launcher must pin its own node even if the shell has a stale URL.

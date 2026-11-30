@@ -37,8 +37,12 @@ It uses the loopback operator capability. Local checks now cover four/eight work
 processes, lease capacity/expiry, duplicate solutions, Stop races, and explicit
 worker restart against the persisted chain. The client reports a computed block
 ID when a submission response is lost, without automatic resubmission.
-Next: longer endurance runs and timed-mode concurrent/retarget tests, then GPU
-work on real hardware. No pool or public worker service is implied by this API.
+Timed checks now cross an epoch with four real workers and independently verify
+target/work arithmetic and restart. Rust HTTP tests cover both retarget directions,
+jobs after a shorter/heavier branch wins, and future-parent waits.
+Next: a GPU prototype verified against the CPU vectors on available hardware;
+longer endurance and multi-node clock/partition simulations remain separate
+validation work. No pool or public worker service is implied by this API.
 
 ## GPU and pools
 
