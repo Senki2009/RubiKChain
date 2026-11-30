@@ -260,8 +260,34 @@ rewards for both header formats. `npm run test:worker -- --skip-build` exercises
 the production website proxy, external mining through maturity, a signed transfer,
 pause and node database restart. The worker is stopped before the deliberate
 restart; automatic client reconnect is not claimed. `test:coin` checks built-in
-CPU behavior separately. The Explorer CI workflow includes both worker checks.
+CPU behavior separately. The launcher check also passes an intentionally wrong
+inherited `RUBIK_WORKER_URL` to verify that its child connects to the stack's own
+node. The Explorer CI workflow includes these worker checks.
 
 The browser network suite checks Start/Stop in external mode and that built-in
 CPU settings/measurements are not displayed as external-worker measurements.
-Sustained concurrent-worker stress and real GPU measurements remain future work.
+
+`node scripts/check-worker-load.mjs [--seconds 1..600]` runs an isolated
+fixed-difficulty RubikCoin node on a dynamic loopback port. It checks eight
+concurrent job requests against the four-lease cap, non-overlapping ranges,
+cancelled/expired proof rejection (including a real ten-second lease expiry),
+and eight rounds of duplicate submissions and races with Stop. Four, then eight
+separate worker processes mine for the selected duration (default ten seconds
+each), with HTTP status reads during load. After acknowledged Stop, the tip and
+accepted counter must remain frozen. Accepted worker receipts must equal the
+canonical height increase; every client stays alive, but wins are not guaranteed
+for every client. The test restarts the node with outstanding proofs, checks
+persistence and rejection of old leases, then explicitly starts four new workers.
+It does not test automatic reconnect. All child processes are owned by the check
+and stopped on completion or interruption; fixture databases stay under ignored
+`target/worker-check-*`.
+
+The Node.js unit suite additionally delays a lease check past expiry, aborts
+during a check, and drops a solution response. These ensure no subsequent hash
+batch starts after observed cancellation/expiry and an ambiguous submission
+reports its block ID without automatic retry or capability disclosure.
+
+The 2026-12-01 local 20-second-per-cohort run passed with 37, 110 and 42 accepted blocks
+respectively. These are single-machine fixture results, not hashrate measurements.
+The default-duration load check is included in CI; longer endurance, multi-host
+stress, timed-mode concurrency/retarget tests and real GPU measurements remain.

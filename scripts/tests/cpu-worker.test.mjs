@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseJob, search, runWorker } from '../cpu-worker.mjs';
 
 function fixture(timed = false) {
@@ -40,4 +42,39 @@ test('malformed jobs, wrong layout and unsafe endpoint are rejected; cancelled j
   }
   assert.deepEqual(await search(job, async () => false), { attempts: 0, cancelled: true });
   await assert.rejects(runWorker({origin:'https://example.invalid',token:'a'.repeat(64),once:true}), /loopback/);
+});
+
+test('cancellation or expiry during a status request stops before hashing', async () => {
+  const abort = new AbortController();
+  assert.deepEqual(await search(fixture(), async () => {
+    abort.abort(); return true;
+  }, abort.signal), { attempts: 0, cancelled: true });
+  assert.deepEqual(await search({...fixture(), expires_in_ms: '1'}, async () => {
+    await delay(10); return true;
+  }), { attempts: 0, cancelled: true });
+});
+
+test('lost submission response reports the computed block without retrying or leaking the capability', async () => {
+  const job = fixture(), solution = await search(job), token = 'cd'.repeat(32);
+  let submissions = 0, cancellations = 0;
+  const server = createServer((request, response) => {
+    request.resume();
+    if (request.url === '/v1/mining/solutions') {
+      submissions++; request.socket.destroy(); return;
+    }
+    if (request.method === 'DELETE') cancellations++;
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify(request.method === 'DELETE' ? {cancelled:true} : job));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await assert.rejects(runWorker({origin:`http://127.0.0.1:${server.address().port}`, token, once:true}), error => {
+      assert.match(error.message, /Solution outcome unconfirmed/);
+      assert.ok(error.message.includes(solution.block_id));
+      assert.ok(!error.message.includes(token));
+      return true;
+    });
+    assert.equal(submissions, 1);
+    assert.equal(cancellations, 1);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });

@@ -33,9 +33,12 @@ the selected process, never the whole network or all miners on the computer.
 
 [Worker v1](worker-api.md) provides exact header bytes, independent CPU vectors,
 bounded leases, non-overlapping ranges, tip/Stop invalidation and node validation.
-It uses the loopback operator capability. Next: sustained concurrent-client and
-recovery tests, then GPU work on real hardware. No pool or public worker service
-is implied by this local API.
+It uses the loopback operator capability. Local checks now cover four/eight worker
+processes, lease capacity/expiry, duplicate solutions, Stop races, and explicit
+worker restart against the persisted chain. The client reports a computed block
+ID when a submission response is lost, without automatic resubmission.
+Next: longer endurance runs and timed-mode concurrent/retarget tests, then GPU
+work on real hardware. No pool or public worker service is implied by this API.
 
 ## GPU and pools
 

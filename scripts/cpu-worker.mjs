@@ -33,7 +33,11 @@ export async function search(job, isCurrent = async () => true, signal) {
   for (let nonce = start; nonce <= end; nonce++) {
     if (attempts % 1024 === 0) {
       if (signal?.aborted || performance.now() >= deadline || !await isCurrent()) return { attempts, cancelled: true };
-      await delay(0, undefined, { signal });
+      // The status request/yield can outlive the lease or deliver cancellation.
+      if (signal?.aborted || performance.now() >= deadline) return { attempts, cancelled: true };
+      try { await delay(0, undefined, { signal }); }
+      catch (error) { if (signal?.aborted) return { attempts, cancelled: true }; throw error; }
+      if (signal?.aborted || performance.now() >= deadline) return { attempts, cancelled: true };
     }
     header.writeBigUInt64LE(nonce, offset);
     const id = createHash('sha256').update(header).digest();
@@ -74,8 +78,14 @@ export async function runWorker({ origin, token, once = false, signal }) {
         return Boolean(await request(`/v1/mining/jobs/${job.job_id}`));
       }, signal);
       if (result.nonce !== undefined) {
-        const accepted = await request('/v1/mining/solutions', 'POST', { job_id: job.job_id, nonce: result.nonce });
-        if (accepted && (accepted.accepted !== true || accepted.block_id !== result.block_id || accepted.height !== job.height)) throw Error('Unexpected solution acknowledgement');
+        let accepted;
+        try {
+          accepted = await request('/v1/mining/solutions', 'POST', { job_id: job.job_id, nonce: result.nonce });
+          if (accepted && (accepted.accepted !== true || accepted.block_id !== result.block_id || accepted.height !== job.height)) throw Error('Unexpected solution acknowledgement');
+        } catch (error) {
+          // A lost response does not prove rejection. Do not retry a possibly committed block.
+          throw Error(`Solution outcome unconfirmed for block ${result.block_id} at height ${job.height}; inspect the node before restarting (${error.message})`);
+        }
         console.log(JSON.stringify({ ...result, accepted: Boolean(accepted), elapsed_ms: Math.ceil(performance.now() - started) }));
       } else console.log(JSON.stringify(result));
     } finally {

@@ -19,7 +19,7 @@ const origin = 'http://localhost:3000';
 const nodeUrl = 'http://127.0.0.1:42021';
 const spec = JSON.parse(readFileSync(resolve(root, 'examples/rubikcoin-testnet.json'), 'utf8'));
 const env = { ...process.env, RUBIK_EXPLORER_MODE: 'live', RUBIK_MINING_MODE: 'live', RUBIK_WALLET_MODE: 'live',
-  RUBIK_NODE_URL: nodeUrl, RUBIK_MINING_NODE_URL: nodeUrl, RUBIK_MINER_ADDRESS: spec.miner,
+  RUBIK_NODE_URL: nodeUrl, RUBIK_MINING_NODE_URL: nodeUrl, RUBIK_WORKER_URL: nodeUrl, RUBIK_MINER_ADDRESS: spec.miner,
   RUBIK_CONTROL_ORIGIN: origin, RUBIK_WALLET_ORIGIN: origin, RUBIK_MINING_CONTROL_TOKEN: randomBytes(32).toString('hex') };
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
 env[pathKey] = [resolve(process.env.USERPROFILE ?? process.env.HOME ?? root, '.cargo/bin'), resolve(root, 'tools/winlibs/mingw64/bin'), env[pathKey]].join(delimiter);

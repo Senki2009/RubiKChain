@@ -20,6 +20,8 @@ worker waits for new work. Ctrl+C stops the stack. Worker output is in
 the normal node config, using the same database and reward address. It does not
 rewrite the normal CPU configuration. Run `npm run local:coin` to use built-in CPU
 mining again. Backend selection does not change genesis or monetary policy.
+The launcher pins `RUBIK_WORKER_URL` to its own node, overriding an inherited
+worker URL. Standalone workers still use the explicitly configured URL.
 
 For manual integration, set `mining_backend` to `external` in node configuration
 (default `cpu`), enable mining, and supply the same `RUBIK_MINING_CONTROL_TOKEN`
@@ -51,7 +53,9 @@ unknown/expired/cancelled/consumed job, stale parent or a timed-chain clock wait
 429 occupied job slots or request limits; 503 actor unavailable. A timeout or
 connection loss during submission has an unknown outcome: inspect the computed
 block ID instead of assuming rejection. The reference client exits on transport
-failure and does not resubmit a solution automatically.
+failure and does not resubmit a solution automatically. If a submission response
+is lost or inconsistent, the error includes the computed block ID and height;
+check `GET /v1/blocks/{block_id}` and the current canonical chain before restarting.
 
 A job contains:
 
@@ -87,6 +91,9 @@ The reference client reports per-job attempts and elapsed milliseconds, polls
 lease validity at most every 250 ms during search, yields every 1,024 attempts,
 and waits 100 ms between jobs. Cancellation stops acceptance immediately at the
 actor; a worker may still execute a small batch before observing it.
+The client rechecks its abort signal and lease deadline after asynchronous waits.
+The four shared leases have no per-client fairness guarantee; more workers do
+not imply equal accepted-block counts or proportional rewards.
 
 ## Checks and limitations
 
@@ -95,11 +102,20 @@ cargo test --locked -p rubik-node
 cargo build --locked -p rubik-node
 node --test scripts/tests/cpu-worker.test.mjs
 node scripts/check-worker.mjs
+node scripts/check-worker-load.mjs
+# Longer local run: three worker cohorts, 60 seconds each, plus protocol checks.
+node scripts/check-worker-load.mjs --seconds 60
 cd explorer
 npm run test:worker -- --skip-build
 ```
 
-The isolated integration checks both header formats and RubikCoin reward maturity
-and transfer behavior. This is a correctness reference, not an optimized hardware
-benchmark. There is no remote-worker authentication, worker identity/accounting,
-share difficulty, pool payout mechanism, GPU backend or multi-host stress evidence.
+The checks cover both header formats and RubikCoin reward maturity and transfers.
+The load check uses disposable fixed-difficulty nodes, dynamic loopback ports,
+four and eight separate reference-worker processes, real lease expiry, duplicate
+submission/Stop races, and fresh workers after database restart. It reports
+accepted blocks per worker and reconciles receipts with canonical height growth.
+`--seconds` accepts 1..600 (default 10) per cohort: four workers, eight workers,
+then four workers after restart. This is local correctness evidence, not an
+optimized hardware benchmark or a guarantee of long-running/multi-host stability.
+There is no remote-worker authentication, worker identity/accounting, share
+difficulty, pool payout mechanism or GPU backend.

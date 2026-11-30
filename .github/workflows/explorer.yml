@@ -32,4 +32,9 @@ jobs:
       - run: npm run test:coin -- --skip-build
       - run: node scripts/check-worker.mjs
         working-directory: .
+      - run: node scripts/check-worker-load.mjs
+        working-directory: .
       - run: npm run test:worker -- --skip-build
+        env:
+          # The launcher must pin its own node even if the shell has a stale URL.
+          RUBIK_WORKER_URL: http://127.0.0.1:9
