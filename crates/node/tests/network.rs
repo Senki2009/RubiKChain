@@ -651,6 +651,15 @@ async fn two_live_miners_and_observer_converge_after_mining_is_paused() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
+    partition_with_conflicting_spend(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn timed_partition_crosses_retarget_and_recovers_during_live_mining() {
+    partition_with_conflicting_spend(true).await;
+}
+
+async fn partition_with_conflicting_spend(timed: bool) {
     let _scenario = NETWORK_SCENARIO.lock().await;
     use rubik_core::monetary::{MonetaryPolicy, INITIAL_SUBSIDY, MATURITY};
     let dir = tempfile::tempdir().unwrap();
@@ -663,6 +672,25 @@ async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
     cfg_a.miner = sender;
     cfg_a.tick_ms = 60;
     cfg_a.hashes_per_tick = 256;
+    if timed {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        cfg_a.genesis.difficulty_bits = 4;
+        cfg_a.genesis.timing = Some(rubik_core::timing::TimingConfig {
+            genesis_time: now - 125,
+        });
+        // Seed only the common history. Both isolated forks below are mined live.
+        let mut store = rubik_storage::ChainStore::open(&cfg_a.database, &cfg_a.genesis).unwrap();
+        for height in 1..=119 {
+            let mut block =
+                Block::candidate_at(store.ledger(), sender, vec![], Some(now - 125 + height))
+                    .unwrap();
+            block.mine(100_000).unwrap();
+            store.append(&block).unwrap();
+        }
+    }
     let (a, a_task) = start(cfg_a.clone()).unwrap();
     let link = partition::Link::new(address(&a).await).await;
     let mut cfg_b = cfg_a.clone();
@@ -676,17 +704,24 @@ async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
     cfg_b.network.as_mut().unwrap().bootstrap = vec![link.address.clone()];
     let (b, b_task) = start(cfg_b.clone()).unwrap();
 
-    // Mine the common prefix live, including enough maturity to fund both spends.
-    a.set_mining(true).await.unwrap();
-    timeout(Duration::from_secs(20), async {
-        while a.status().await.unwrap().height <= MATURITY {
-            sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("common-prefix mining stalled");
-    a.set_mining(false).await.unwrap();
+    if !timed {
+        // Fixed-difficulty variant also mines the common prefix live.
+        a.set_mining(true).await.unwrap();
+        timeout(Duration::from_secs(20), async {
+            while a.status().await.unwrap().height <= MATURITY {
+                sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("common-prefix mining stalled");
+        a.set_mining(false).await.unwrap();
+    }
     let common = a.status().await.unwrap();
+    if timed {
+        assert_eq!(common.height, 119);
+        assert_eq!(common.chainwork, 60 * 16 + 59 * 64);
+        assert_eq!(common.next_work, 64);
+    }
     wait_tip(&b, common.tip).await;
     assert_eq!(a.status().await.unwrap().peers, 1);
     assert_eq!(b.status().await.unwrap().peers, 1);
@@ -715,7 +750,12 @@ async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
             let sb = b.status().await.unwrap();
             assert_eq!(sa.peers, 0);
             assert_eq!(sb.peers, 0);
-            if sa.height >= common.height + 20 && sb.height >= sa.height + 20 {
+            let ready = if timed {
+                sa.height >= common.height + 3 && sb.height >= common.height + 3
+            } else {
+                sa.height >= common.height + 20 && sb.height >= sa.height + 20
+            };
+            if ready {
                 break;
             }
             sleep(Duration::from_millis(20)).await;
@@ -723,8 +763,33 @@ async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
     })
     .await
     .expect("isolated miners did not build distinct branches");
+    if timed {
+        // Timestamp pacing gives both miners roughly the same rate. Establish a
+        // deterministic work lead, then resume A before restoring the connection.
+        a.set_mining(false).await.unwrap();
+        let height = a.status().await.unwrap().height;
+        timeout(Duration::from_secs(15), async {
+            while b.status().await.unwrap().height < height + 3 {
+                sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("timed miner failed to establish a work lead");
+    }
     let isolated_a = a.status().await.unwrap();
     let isolated_b = b.status().await.unwrap();
+    if timed {
+        for status in [&isolated_a, &isolated_b] {
+            assert!(status.height > 120 && status.height < 180);
+            assert_eq!(status.next_work, 256);
+            assert_eq!(
+                status.chainwork,
+                60 * 16 + 60 * 64 + u128::from(status.height - 120) * 256
+            );
+        }
+        assert!(isolated_b.chainwork > isolated_a.chainwork);
+        a.set_mining(true).await.unwrap();
+    }
     assert_ne!(isolated_a.tip, isolated_b.tip);
     assert_eq!(
         a.account([43; 32]).await.unwrap().unwrap().balance,
@@ -737,7 +802,7 @@ async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
     assert!(a.account([44; 32]).await.unwrap().is_none());
     assert!(b.account([43; 32]).await.unwrap().is_none());
 
-    // Restore only the transport. Neither actor nor miner is restarted or paused.
+    // Restore only the transport; both miners are enabled and neither actor restarts.
     link.set_connected(true).await;
     timeout(Duration::from_secs(45), async {
         loop {
@@ -773,7 +838,13 @@ async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
         let status = handle.status().await.unwrap();
         assert_eq!(status.tip, final_status.tip);
         assert_eq!(status.state_root, final_status.state_root);
-        assert_eq!(status.chainwork, u128::from(final_status.height) * 2);
+        assert_eq!(status.chainwork, final_status.chainwork);
+        if !timed {
+            assert_eq!(status.chainwork, u128::from(final_status.height) * 2);
+        }
+        assert!(status.chainwork >= isolated_b.chainwork);
+        assert_eq!(status.next_target, final_status.next_target);
+        assert_eq!(status.last_timestamp, final_status.last_timestamp);
         assert_eq!(status.pending, 0, "conflicting orphan must not be requeued");
         assert!(handle.account([43; 32]).await.unwrap().is_none());
         assert_eq!(
@@ -806,6 +877,58 @@ async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
         let locked: u64 = rewards.pending.values().map(|(_, amount)| amount).sum();
         assert_eq!(available + locked, rewards.minted);
         assert_eq!(rewards.pending.len(), MATURITY as usize);
+        if timed {
+            // Independent fixture arithmetic: 4-bit work, then two clamped 4x
+            // retargets. The boundary block itself still uses the parent's target.
+            assert!(
+                final_status.height < 180,
+                "scenario exceeded the tested epoch"
+            );
+            let mut work = 0u128;
+            let mut parent = cfg_a.genesis.ledger().unwrap().tip;
+            let mut timestamp = cfg_a.genesis.timing.as_ref().unwrap().genesis_time;
+            for height in 1..=final_status.height {
+                let block = store.block(height).unwrap().unwrap();
+                let quantum = match height {
+                    1..=60 => 1u64 << 60,
+                    61..=120 => 1u64 << 58,
+                    _ => 1u64 << 56,
+                };
+                let mut target = [255; 32];
+                target[..8].copy_from_slice(&(quantum - 1).to_be_bytes());
+                assert_eq!(block.header.parent, parent);
+                assert_eq!(block.header.target, target);
+                assert!(block.id() <= target);
+                assert!(block.header.timestamp.unwrap() > timestamp);
+                if height == 120 {
+                    let epoch_start = store.block(60).unwrap().unwrap().header.timestamp.unwrap();
+                    assert!(block.header.timestamp.unwrap() - epoch_start < 900);
+                }
+                parent = block.id();
+                timestamp = block.header.timestamp.unwrap();
+                work += (1u128 << 64) / u128::from(quantum);
+            }
+            assert_eq!(work, final_status.chainwork);
+            assert_eq!(parent, final_status.tip);
+            assert_eq!(Some(timestamp), final_status.last_timestamp);
+            assert_eq!(final_status.next_work, 256);
+            let mut next_target = [255; 32];
+            next_target[..8].copy_from_slice(&((1u64 << 56) - 1).to_be_bytes());
+            assert_eq!(final_status.next_target, next_target);
+        }
+    }
+    drop((store_a, store_b));
+    for mut cfg in [cfg_a, cfg_b] {
+        cfg.network = None;
+        let (restarted, task) = start(cfg).unwrap();
+        let status = restarted.status().await.unwrap();
+        assert_eq!(status.tip, final_status.tip);
+        assert_eq!(status.state_root, final_status.state_root);
+        assert_eq!(status.chainwork, final_status.chainwork);
+        assert_eq!(status.next_target, final_status.next_target);
+        assert_eq!(status.last_timestamp, final_status.last_timestamp);
+        restarted.shutdown().await.unwrap();
+        task.await.unwrap().unwrap();
     }
 }
 

@@ -323,6 +323,30 @@ These are local results; they do not establish the outcome of remote CI.
 
 ## Timed workers and retarget boundaries
 
+`timed_partition_crosses_retarget_and_recovers_during_live_mining` reuses the TCP
+gate with timed RubikCoin. A prepared common prefix through height 119 provides
+matured funds and the first retarget; it is synchronized over P2P before the link
+is cut. Both isolated nodes then mine conflicting spends with actual wall-clock
+timestamps across height 120. Work per block changes from 64 to 256 starting at
+height 121; height 120 still contributes 64. The short fixture epochs exercise the
+lower elapsed-time clamp, not normal 60-second block spacing.
+
+One miner is briefly paused to give the other a three-block work lead, then
+resumed before reconnection. Both miners are enabled when the gate opens. The
+test checks adoption of the winning spend, orphan rollback, settled chainwork,
+and exact targets. An independent calculation checks every canonical header's
+target, proof, increasing timestamp, parent and accumulated work across both
+retarget boundaries. Database replay and restarted actors must preserve the tip,
+state root, target, timestamp and issuance. The fixed-difficulty variant also
+checks actor restart. This is a bounded single-machine scenario; clock skew,
+different retarget directions between live forks and sustained partitions remain
+separate validation work.
+
+On 2026-12-06, the timed partition scenario passed locally on Windows in 31.78
+seconds. After adding an exact next-target assertion, the full network suite
+passed all ten scenarios in 32.80 seconds. Targeted Clippy with warnings denied,
+workspace formatting and diff checks passed. Remote CI results are not implied.
+
 The TCP/Noise network regression also holds an external worker lease and a valid
 solution on the 110-block branch before connecting the 105-block, heavier peer.
 After P2P synchronization, both checking the old lease and submitting its valid

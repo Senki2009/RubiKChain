@@ -47,7 +47,11 @@ part of that scenario. Its divergent histories are built before peers connect.
 Fixed-difficulty RubikCoin also has a live two-miner partition test: a TCP gate
 cuts and restores the connection while both actors remain running. The scenario
 checks competing spends, automatic reconnection during mining, convergence,
-orphan rollback and database replay. Timed partition testing remains outstanding.
+orphan rollback and database replay. A timed variant starts from a prepared common
+prefix at height 119, crosses the next retarget with live isolated miners and
+reconnects them while enabled. It independently checks targets/work, competing
+spends and actor restart. Live forks with different retarget directions, clock
+skew and sustained partitions remain outstanding.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.
