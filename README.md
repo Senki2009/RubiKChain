@@ -19,7 +19,7 @@
 | Network | libp2p TCP/Noise/Yamux, bounded block synchronization, peer recovery and persistent peer identity |
 | RubikCoin | Optional genesis policy with subsidy, halvings, maturity and a supply cap |
 | RubikScan | Live blocks, transactions, accounts, search, paginated transfer history and mempool inspection |
-| Mining panel | Start/stop one local miner, CPU presets, measured attempts, average H/s and process uptime |
+| Mining panel | Start/stop one local miner, CPU presets and measurements, local CPU/CUDA worker activity and errors |
 | External worker | Bounded authenticated jobs, CPU reference client, 4/8-process concurrency and restart checks |
 | Web wallet | Live spendable/locked balances, transfer history and local signing flow |
 | CLI wallet | Encrypted key files, offline signing, submission and balance queries |

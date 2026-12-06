@@ -231,6 +231,13 @@ reward address are preserved; use the command without this flag for built-in CPU
 `npm run test:worker` checks the isolated external-worker stack.
 See [worker protocol](../docs/worker-api.md).
 
+The launcher also monitors its CPU/CUDA worker over IPC. The panel displays process
+activity, last report, stale status and fixed error explanations. A failed worker
+pauses jobs while keeping the page available; restart the launcher after checking
+its log. `GET /api/mining/worker` has the same local access checks as control and
+exposes no raw log text, token or filesystem path. Standalone workers are not
+monitored by this launcher. These observations are not GPU hashrate.
+
 `npm run local` enables `/mining` start/stop and CPU workload settings for **node2 only**.
 It generates an ephemeral 256-bit server capability, starts all services on loopback,
 and supplies the capability only to server processes. The public address filter does

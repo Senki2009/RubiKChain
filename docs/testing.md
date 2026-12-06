@@ -347,3 +347,11 @@ real disposable subprocesses to verify termination on Stop, lease expiry, caller
 abort and lease-check failure. It also checks cancellation of a pending HTTP lease
 request and cleanup of polling after completion. GPU hash correctness still needs
 the separate hardware checks above.
+
+The local GPU panel check now also exercises process heartbeat, stale UI state,
+unexpected worker termination, automatic node pause and rejection of Start after
+failure. It verifies local-only access, desktop/mobile overflow and accessibility
+of the control region. The CPU stack check covers worker exit and blocked restart
+without requiring NVIDIA hardware. Parser tests cover missing, oversized,
+malformed, future-dated and wrong-node snapshots; IPC tests reject arbitrary error
+text and prevent late messages from reviving terminal status.

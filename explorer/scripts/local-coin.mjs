@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes, createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { withoutMiningToken } from '../../scripts/lib/worker-env.mjs';
+import { createWorkerMonitor } from '../../scripts/lib/worker-monitor.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(app, '..');
@@ -25,24 +26,31 @@ const spec = JSON.parse(readFileSync(resolve(root, 'examples/rubikcoin-testnet.j
 const env = { ...process.env, RUBIK_EXPLORER_MODE: 'live', RUBIK_MINING_MODE: 'live', RUBIK_WALLET_MODE: 'live',
   RUBIK_NODE_URL: nodeUrl, RUBIK_MINING_NODE_URL: nodeUrl, RUBIK_WORKER_URL: nodeUrl, RUBIK_MINER_ADDRESS: spec.miner,
   RUBIK_CONTROL_ORIGIN: origin, RUBIK_WALLET_ORIGIN: origin, RUBIK_MINING_CONTROL_TOKEN: randomBytes(32).toString('hex') };
+env.RUBIK_WORKER_STATUS_FILE = external ? resolve(data, `worker-status-${randomBytes(8).toString('hex')}.json`) : '';
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
 env[pathKey] = [resolve(process.env.USERPROFILE ?? process.env.HOME ?? root, '.cargo/bin'), resolve(root, 'tools/winlibs/mingw64/bin'), env[pathKey]].join(delimiter);
 const binary = resolve(root, `target/debug/rubik-node${process.platform === 'win32' ? '.exe' : ''}`);
 const next = resolve(app, 'node_modules/next/dist/bin/next');
 const children = new Set();
 let stopping = false;
+let workerMonitor, runningNode;
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   process.exitCode = code;
+  try { workerMonitor?.stop(); } catch (error) { console.error(error.message); }
   for (const child of children) child.kill('SIGTERM');
 }
-function launch(command, args, cwd, log, childEnv = env) {
+function launch(command, args, cwd, log, childEnv = env, managedWorker = false) {
   if (stopping) throw Error('Startup cancelled');
   const fd = log ? openSync(resolve(data, log), 'a') : undefined;
-  const child = spawn(command, args, { cwd, env: childEnv, windowsHide: true, stdio: fd === undefined ? 'inherit' : ['ignore', fd, fd] });
+  const child = spawn(command, args, { cwd, env: childEnv, windowsHide: true, stdio: managedWorker ? ['ignore', fd, fd, 'ipc'] : fd === undefined ? 'inherit' : ['ignore', fd, fd] });
   if (fd !== undefined) closeSync(fd);
   children.add(child);
+  if (managedWorker) child.on('message', message => {
+    if (stopping) return;
+    try { workerMonitor.receive(message); } catch (error) { console.error(error.message); stop(1); }
+  });
   child.done = new Promise((ok, fail) => {
     child.once('error', error => { children.delete(child); fail(error); });
     child.once('exit', (code, signal) => {
@@ -51,7 +59,22 @@ function launch(command, args, cwd, log, childEnv = env) {
       else fail(Error(`${command} exited (${code ?? signal}); see ${log ?? 'console'}`));
     });
   });
-  child.done.catch(error => { if (!stopping) { console.error(error.message); stop(1); } });
+  child.done.catch(async error => {
+    if (stopping) return;
+    console.error(error.message);
+    if (!managedWorker) { stop(1); return; }
+    workerMonitor.fail();
+    // Keep the page available to explain the failure, but stop issuing jobs.
+    try {
+      const paused = await json(`${nodeUrl}/v1/mining`, { method: 'POST',
+        headers: { Authorization: `Bearer ${env.RUBIK_MINING_CONTROL_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: false }) });
+      if (paused.enabled !== false) throw Error('Node did not acknowledge pause');
+    } catch {
+      workerMonitor.pauseFailed();
+      if (runningNode) { runningNode.expectedExit = true; runningNode.kill('SIGTERM'); }
+    }
+  }).catch(error => { console.error(error.message); stop(1); });
   return child;
 }
 process.on('SIGINT', () => stop());
@@ -110,10 +133,13 @@ try {
   if (external) writeFileSync(runConfig, JSON.stringify({ ...config, mining_backend: 'external' }, null, 2));
   await launch(binary, ['check-config', runConfig], root).done;
   const node = launch(binary, ['run', runConfig], root, 'node.log');
+  runningNode = node;
   const status = await until(() => json(`${nodeUrl}/v1/status`), 'node');
+  if (external) workerMonitor = createWorkerMonitor(env.RUBIK_WORKER_STATUS_FILE, gpu ? 'cuda' : 'cpu', nodeUrl);
   launch(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', '3000'], app, 'website.log');
   await until(() => control(), 'website');
-  const worker = external ? launch(process.execPath, [resolve(root, gpu ? 'scripts/cuda-worker.mjs' : 'scripts/cpu-worker.mjs')], root, 'worker.log') : null;
+  const worker = external ? launch(process.execPath, [resolve(root, gpu ? 'scripts/cuda-worker.mjs' : 'scripts/cpu-worker.mjs')], root, 'worker.log', env, true) : null;
+  if (worker) await until(async () => (await json(`${origin}/api/mining/worker`)).phase === 'waiting', 'worker heartbeat');
   assert.equal((await control()).enabled, false);
   for (const scope of ['explorer', 'mining']) {
     const network = await json(`${origin}/api/${scope}?resource=network`);
@@ -129,7 +155,8 @@ try {
     const { chromium } = await import('playwright');
     const browser = await chromium.launch({headless:true});
     try {
-      const page = await browser.newPage();
+      const context = await browser.newContext();
+      const page = await context.newPage();
       // Exercise a delayed control response instead of relying on loopback speed.
       await page.route('**/api/mining/control', async route => {
         if (route.request().method() === 'POST') await delay(300);
@@ -137,6 +164,7 @@ try {
       });
       await page.goto(`${origin}/mining`);
       const section = page.getByRole('region', {name:'Mining control', exact:true});
+      await page.getByText('CUDA GPU · Waiting for work', {exact:true}).waitFor();
       const start = section.getByRole('button', {name:'Start mining', exact:true});
       const halt = section.getByRole('button', {name:'Stop mining', exact:true});
       async function setMining(button, enabled) {
@@ -165,7 +193,38 @@ try {
       assert.equal((await control()).enabled, false);
       const logs = readFileSync(resolve(data,'worker.log'),'utf8').trim().split('\n');
       assert.ok(logs.some(line => { try { const record = JSON.parse(line); return record.accepted === true && record.attempts === 65536; } catch { return false; } }), 'Missing GPU worker receipt');
-      console.log('GPU PANEL CHECK PASSED: actual browser Start/Stop/Start, GPU receipts and frozen tip while paused.');
+      const observed = await json(`${origin}/api/mining/worker`);
+      assert.equal(observed.backend, 'cuda');
+      assert.equal((await fetch(`${origin}/api/mining/worker`, {headers:{Origin:'https://example.invalid'}})).status,403);
+      assert.equal((await fetch(`${origin}/api/mining/worker`, {method:'POST'})).status,405);
+      await page.route('**/api/mining/worker', route => route.fulfill({json:{...observed,phase:'stale',error:null}}));
+      await page.getByText('CUDA GPU · Worker status is stale',{exact:true}).waitFor();
+      assert.equal(await start.isDisabled(),true);
+      await page.unroute('**/api/mining/worker');
+      await page.getByText('CUDA GPU · Waiting for work',{exact:true}).waitFor();
+      const review = resolve(root,'.impeccable/review');
+      mkdirSync(review,{recursive:true});
+      const { default: AxeBuilder } = await import('@axe-core/playwright');
+      for (const [name,width] of [['worker-desktop',1440],['worker-mobile',390]]) {
+        await page.setViewportSize({width,height:1000});
+        await section.screenshot({path:resolve(review,`${name}.png`)});
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+        assert.deepEqual((await new AxeBuilder({page}).include('.m-mining-control').analyze()).violations,[]);
+      }
+      await setMining(start,true);
+      worker.kill('SIGTERM'); // Deliberate failure of this disposable worker.
+      await until(async () => (await json(`${origin}/api/mining/worker`)).phase === 'failed','worker exit status');
+      await until(async () => !(await control()).enabled,'automatic pause after worker exit');
+      await page.getByText('CUDA GPU · Worker failed',{exact:true}).waitFor();
+      await page.getByText('Worker jobs stopped',{exact:true}).waitFor();
+      assert.equal(await start.isDisabled(),true);
+      const blocked = await fetch(`${origin}/api/mining/control`, {method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{"enabled":true}'});
+      assert.equal(blocked.status,409);
+      assert.ok(!(JSON.stringify(await json(`${origin}/api/mining/worker`))).includes(env.RUBIK_MINING_CONTROL_TOKEN));
+      await page.getByRole('button',{name:'Use dark theme'}).click();
+      await section.screenshot({path:resolve(review,'worker-failed-dark-mobile.png')});
+      assert.deepEqual((await new AxeBuilder({page}).include('.m-mining-control').analyze()).violations,[]);
+      console.log('GPU PANEL CHECK PASSED: Start/Stop, heartbeat/stale/failure UI, automatic pause, blocked restart, local access and desktop/mobile accessibility.');
     } finally { await browser.close(); }
     stop();
   } else if (checking) {
@@ -234,7 +293,13 @@ try {
     assert.equal(BigInt(settled.account.locked_rewards), 100n * 1000000000n + BigInt(payment.fee));
     assert.ok(settled.history.items.some(item => item.transaction.id === submitted.id));
     assert.equal(settled.pool.items.some(tx => tx.id === submitted.id), false);
-    if (worker) { worker.expectedExit = true; worker.kill('SIGTERM'); await worker.done; }
+    if (worker) {
+      worker.kill('SIGTERM');
+      await worker.done.catch(() => {});
+      await until(async () => (await json(`${origin}/api/mining/worker`)).phase === 'failed', 'CPU worker exit status');
+      assert.equal((await control()).enabled, false);
+      await assert.rejects(() => control({ enabled: true }), /HTTP 409/);
+    }
     node.expectedExit = true;
     node.kill('SIGTERM');
     await node.done;

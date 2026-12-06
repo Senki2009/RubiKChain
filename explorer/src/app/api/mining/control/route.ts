@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { miningCommand, miningState } from "@/lib/mining-control";
+import { allowsMiningAccess } from "@/lib/mining-access";
+import { readWorkerObservation } from "@/lib/worker-observation";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +14,7 @@ async function control(req: NextRequest, write: boolean) {
   }
   // This operator endpoint is exclusively for the loopback-bound local application.
   const origin = process.env.RUBIK_CONTROL_ORIGIN || "http://localhost:3000";
-  const allowed = new URL(origin);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(allowed.hostname) ||
-      req.headers.get("host") !== allowed.host ||
-      (write && req.headers.get("origin") !== allowed.origin) ||
-      (req.headers.has("origin") && req.headers.get("origin") !== allowed.origin) ||
-      req.headers.get("sec-fetch-site") === "cross-site") {
+  if (!allowsMiningAccess(req, write, origin)) {
     return reply({ message: "Open the local mining panel to control this node." }, 403);
   }
   let body: string | undefined;
@@ -40,6 +37,12 @@ async function control(req: NextRequest, write: boolean) {
   try {
     const node = new URL(process.env.RUBIK_MINING_NODE_URL || process.env.RUBIK_NODE_URL || "http://127.0.0.1:42001");
     if (node.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(node.hostname) || node.username || node.password) throw Error();
+    if (body && JSON.parse(body).enabled === true && process.env.RUBIK_WORKER_STATUS_FILE) {
+      const worker = await readWorkerObservation(process.env.RUBIK_WORKER_STATUS_FILE, node.origin);
+      if (!worker.backend || !["waiting", "computing", "submitting"].includes(worker.phase)) {
+        return reply({ message: "The local worker is not ready. Check its status and restart the launcher if it failed." }, 409);
+      }
+    }
     const response = await fetch(new URL("/v1/mining", node), {
       method: write ? "POST" : "GET", cache: "no-store", redirect: "error",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

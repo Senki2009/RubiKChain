@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseJob, runWorker } from './cpu-worker.mjs';
 import { withoutMiningToken } from './lib/worker-env.mjs';
+import { startWorkerReporting, workerError } from './lib/worker-monitor.mjs';
 
 const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const runner=resolve(root,'target/cuda-hash.exe'), kernel=resolve(root,'gpu/cuda/kernel.cu');
@@ -73,9 +74,12 @@ export const searchCuda = createCudaSearch();
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const abort=new AbortController();
   process.once('SIGINT',()=>abort.abort()); process.once('SIGTERM',()=>abort.abort());
+  const reporting = startWorkerReporting();
   try {
     if(process.argv.slice(2).some(arg=>arg!=='--once')) throw Error('Usage: node scripts/cuda-worker.mjs [--once]');
     await runWorker({origin:process.env.RUBIK_WORKER_URL || 'http://127.0.0.1:42021',
-      token:process.env.RUBIK_MINING_CONTROL_TOKEN,once:process.argv.includes('--once'),signal:abort.signal,searchJob:searchCuda});
-  } catch(error) { if(!abort.signal.aborted) {console.error(error.message);process.exitCode=1;} }
+      token:process.env.RUBIK_MINING_CONTROL_TOKEN,once:process.argv.includes('--once'),signal:abort.signal,searchJob:searchCuda,report:reporting.report});
+    reporting.report('stopped');
+  } catch(error) { if(!abort.signal.aborted) {reporting.report('failed',workerError(error));console.error(error.message);process.exitCode=1;} }
+  finally { reporting.close(); }
 }

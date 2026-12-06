@@ -37,6 +37,29 @@ uses three-second request timeouts. Keep the capability out of URLs, source,
 browser code and logs. The capability also authorizes local start/stop; it is
 not a separately restricted permission for untrusted workers.
 
+## Local launcher observations
+
+For `local:coin --external` and `--gpu`, the worker reports its phase over the
+launcher-owned IPC channel every second. The launcher atomically writes a small
+snapshot to a new per-run file under the local data directory and configures the
+Next.js server with `RUBIK_WORKER_STATUS_FILE`. No request can choose that path.
+The snapshot is bound to the node origin. It contains only backend, phase, a fixed
+error code and update time; no raw exception, log text or operator token is exposed.
+
+`GET /api/mining/worker` is a website endpoint, not a Rust node endpoint. It uses
+the control endpoint's loopback Host/Origin checks, is disabled in demo mode and
+without the control token, and responds with `Cache-Control: no-store`. The panel
+polls every two seconds. Reports older than five seconds become `stale`; missing,
+oversized, malformed, future-dated or wrong-node files become `unavailable`.
+Recorded `failed`/`stopped` states remain terminal for that launcher session.
+
+Unexpected worker exit pauses jobs. The website remains running to show the
+failure; failure to confirm pause causes the launcher to stop its node. Start
+requests for a managed worker are rejected until a current report says waiting,
+computing or submitting. Restart the launcher explicitly after inspecting its log.
+This monitors one trusted local process, not GPU utilization, hashrate, remote
+workers or pool membership. Standalone workers have no launcher observations.
+
 ## HTTP contract
 
 All routes require `Authorization: Bearer <64-hex-token>` and an enabled operator

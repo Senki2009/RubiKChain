@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { startWorkerReporting, workerError } from './lib/worker-monitor.mjs';
 
 export function parseJob(job) {
   const decimal = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) <= (1n << 64n) - 1n;
@@ -47,7 +48,7 @@ export async function search(job, isCurrent = async () => true, signal) {
   return { attempts, exhausted: true };
 }
 
-export async function runWorker({ origin, token, once = false, signal, searchJob = search }) {
+export async function runWorker({ origin, token, once = false, signal, searchJob = search, report = () => {} }) {
   const url = new URL(origin);
   if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
       || url.username || url.password || url.pathname !== '/' || url.search || url.hash
@@ -66,12 +67,14 @@ export async function runWorker({ origin, token, once = false, signal, searchJob
     return JSON.parse(Buffer.concat(parts).toString());
   }
   do {
+    report('waiting');
     const job = await request('/v1/mining/jobs', 'POST', {});
     if (!job) { if (once) throw Error('No work available: enable external mining on the node'); await delay(1000, undefined, { signal }); continue; }
     parseJob(job);
     let lastCheck = -Infinity;
     const started = performance.now();
     try {
+      report('computing');
       const result = await searchJob(job, async checkSignal => {
         if (performance.now() - lastCheck < 250) return true;
         const current = Boolean(await request(`/v1/mining/jobs/${job.job_id}`, 'GET', undefined, checkSignal));
@@ -80,6 +83,7 @@ export async function runWorker({ origin, token, once = false, signal, searchJob
         return current;
       }, signal);
       if (result.nonce !== undefined) {
+        report('submitting');
         let accepted;
         try {
           accepted = await request('/v1/mining/solutions', 'POST', { job_id: job.job_id, nonce: result.nonce });
@@ -94,6 +98,7 @@ export async function runWorker({ origin, token, once = false, signal, searchJob
       // Best effort. An interrupted/unreachable node expires the lease independently.
       if (!signal?.aborted) await request(`/v1/mining/jobs/${job.job_id}`, 'DELETE').catch(() => {});
     }
+    report('waiting');
     if (!once) await delay(100, undefined, { signal });
   } while (!once && !signal?.aborted);
 }
@@ -102,9 +107,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const abort = new AbortController();
   process.once('SIGINT', () => abort.abort());
   process.once('SIGTERM', () => abort.abort());
+  const reporting = startWorkerReporting();
   try {
     if (process.argv.slice(2).some(arg => arg !== '--once')) throw Error('Usage: node scripts/cpu-worker.mjs [--once]');
     await runWorker({ origin: process.env.RUBIK_WORKER_URL || 'http://127.0.0.1:42021',
-      token: process.env.RUBIK_MINING_CONTROL_TOKEN, once: process.argv.includes('--once'), signal: abort.signal });
-  } catch (error) { if (!abort.signal.aborted) { console.error(error.message); process.exitCode = 1; } }
+      token: process.env.RUBIK_MINING_CONTROL_TOKEN, once: process.argv.includes('--once'), signal: abort.signal, report: reporting.report });
+    reporting.report('stopped');
+  } catch (error) { if (!abort.signal.aborted) { reporting.report('failed', workerError(error)); console.error(error.message); process.exitCode = 1; } }
+  finally { reporting.close(); }
 }

@@ -19,10 +19,13 @@ npm run local:coin -- --gpu
 The launcher builds the CUDA host, verifies the GPU against CPU hash vectors,
 starts the node and GPU worker, and opens a paused stack. Open
 `http://localhost:3000/mining` and use Start/Stop. Ctrl+C stops the stack. Worker
-results are written to `target/rubikcoin-local/worker.log`. The panel reports
-whether the node is issuing external jobs; it does not independently verify that
-the GPU process is connected or report GPU hashrate. A worker failure stops the
-launcher. Choose the backend at launch: `--gpu` for CUDA, `--external` for a
+results are written to `target/rubikcoin-local/worker.log`. The panel separately
+reports node job availability and the launched worker's heartbeat: waiting,
+computing, submitting, stale or failed. This does not measure GPU hashrate or
+hardware utilization. A worker failure pauses jobs and keeps the website available
+to explain the failure; if pausing fails, the launcher stops the node. Restart the
+launcher after checking the worker log; there is no automatic restart.
+Choose the backend at launch: `--gpu` for CUDA, `--external` for a
 separate CPU worker, or no flag for built-in CPU. To change it, stop and restart
 the stack; switching devices from the page is not implemented.
 
@@ -38,6 +41,8 @@ This opens a real browser, presses Start, Stop, and Start again, waits for each
 control acknowledgement, verifies GPU receipts and checks that the tip and
 accepted count remain frozen while paused. Control requests are deliberately
 delayed by 300 ms to exercise asynchronous button handling.
+It also checks stale status, deliberately terminates the disposable worker,
+verifies automatic pause and blocked restart, and checks desktop/mobile accessibility.
 The check uses an isolated fixture database and does not open a user wallet.
 
 ## Build and check (PowerShell, repository root)
