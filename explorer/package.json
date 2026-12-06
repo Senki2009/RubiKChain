@@ -16,6 +16,7 @@
     "phone": "node scripts/phone-view.mjs",
     "test:coin": "node scripts/local-coin.mjs --check",
     "test:worker": "node scripts/local-coin.mjs --check --external",
+    "test:gpu": "node scripts/local-coin.mjs --check --gpu",
     "test:live": "node scripts/local.mjs --check"
   },
   "dependencies": {

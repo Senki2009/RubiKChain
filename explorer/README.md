@@ -255,7 +255,7 @@ seconds. Counts reset on restart; pauses freeze measurements except uptime.
 The average includes scheduling/timestamp waits and excludes pauses. Found blocks
 may leave the canonical chain; these counters are not reward or network totals.
 Older nodes without telemetry still support controls and show measurements unavailable.
-An experimental [Windows/NVIDIA GPU worker](../docs/cuda-prototype.md) runs separately from this launcher; pools are not implemented. Legacy genesis pays transaction fees
+An experimental [Windows/NVIDIA GPU worker](../docs/cuda-prototype.md) can be started with `npm run local:coin -- --gpu`; pools are not implemented. Legacy genesis pays transaction fees
 only; `local:coin` uses the RubikCoin subsidy and 100-block reward maturity.
 
 ### RubickWallet

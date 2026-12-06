@@ -3,9 +3,40 @@
 This is a correctness prototype for a local test node, tested on Windows x64 with
 an NVIDIA GeForce RTX 3050, driver 610.88, CUDA Toolkit 12.8 and Node.js 22. It
 uses the first CUDA device and compiles for compute capability 8.6; other devices,
-drivers, operating systems and configurations have not been verified. The panel
-and local launcher still start the CPU worker. There is no GPU selector, pool,
-automatic reconnect, hardware tuning or optimized hashrate measurement.
+drivers, operating systems and configurations have not been verified. The local
+launcher can start this worker explicitly. There is no in-panel device selector,
+pool, automatic reconnect, hardware tuning or optimized hashrate measurement.
+
+## Start with the mining panel
+
+With the CUDA runtime on PATH, run from `explorer/`:
+
+```powershell
+npm ci
+npm run local:coin -- --gpu
+```
+
+The launcher builds the CUDA host, verifies the GPU against CPU hash vectors,
+starts the node and GPU worker, and opens a paused stack. Open
+`http://localhost:3000/mining` and use Start/Stop. Ctrl+C stops the stack. Worker
+results are written to `target/rubikcoin-local/worker.log`. The panel reports
+whether the node is issuing external jobs; it does not independently verify that
+the GPU process is connected or report GPU hashrate. A worker failure stops the
+launcher. Choose the backend at launch: `--gpu` for CUDA, `--external` for a
+separate CPU worker, or no flag for built-in CPU. To change it, stop and restart
+the stack; switching devices from the page is not implemented.
+
+For a disposable browser-driven test (requires Playwright Chromium, a built node
+and website, and free local ports):
+
+```powershell
+npx playwright install chromium
+npm run test:gpu -- --skip-build
+```
+
+This opens a real browser, presses Start, Stop, and Start again, verifies GPU
+receipts and checks that the tip and accepted count remain frozen while paused.
+The check uses an isolated fixture database and does not open a user wallet.
 
 ## Build and check (PowerShell, repository root)
 
@@ -28,7 +59,7 @@ solution for both legacy and timed formats; it verifies the node's accepted coun
 and locked test reward. These checks need a working GPU and are not run by the
 normal GitHub CI runners. Temporary chain data is under ignored `target/`.
 
-For manual local integration, configure an external-mode node and share its
+For manual integration without the launcher, configure an external-mode node and share its
 operator token as described in [worker API](worker-api.md). In the worker's
 PowerShell process set `RUBIK_WORKER_URL` to that loopback node's HTTP origin and
 `RUBIK_MINING_CONTROL_TOKEN` to the same capability, then run:

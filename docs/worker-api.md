@@ -13,6 +13,10 @@ From `explorer/`:
 npm run local:coin -- --external
 ```
 
+For the experimental Windows/NVIDIA worker, use `npm run local:coin -- --gpu`
+instead. The same panel starts/stops jobs; GPU selection happens when the stack
+is launched. See [CUDA setup and browser check](cuda-prototype.md).
+
 The launcher builds the node/site, starts one reference CPU worker, and shares an
 ephemeral capability only through child-process environments. Mining starts
 paused. Use Start/Stop on `/mining`; Stop invalidates all outstanding jobs and the

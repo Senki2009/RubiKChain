@@ -47,9 +47,10 @@ separate validation work. No pool or public worker service is implied by this AP
 ## GPU and pools
 
 An experimental [Windows/NVIDIA prototype](cuda-prototype.md) reproduces the
-custom header and hash domain and has been checked on one RTX 3050. It is not
-integrated into the dashboard launcher and has not been benchmarked or tested on
-other GPUs. The low-difficulty local fixture is not a useful throughput benchmark.
+custom header and hash domain and has been checked on one RTX 3050. It has not
+been benchmarked or tested on other GPUs. The local launcher can select CUDA at
+startup, with Start/Stop in the panel; selection inside the page is not implemented.
+The low-difficulty local fixture is not a useful throughput benchmark.
 Existing Bitcoin miners are not automatically compatible.
 
 A pool is also not implemented. It requires share targets distinct from network

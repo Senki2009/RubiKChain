@@ -10,9 +10,12 @@ import assert from 'node:assert/strict';
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(app, '..');
 const args = process.argv.slice(2);
-if (args.some(arg => !['--check', '--skip-build', '--external'].includes(arg))) throw Error('Unknown argument');
+if (args.some(arg => !['--check', '--skip-build', '--external', '--gpu'].includes(arg))) throw Error('Unknown argument');
 const checking = args.includes('--check');
-const external = args.includes('--external');
+const gpu = args.includes('--gpu');
+if (gpu && args.includes('--external')) throw Error('Choose either --gpu or --external');
+if (gpu && process.platform !== 'win32') throw Error('The experimental CUDA worker currently requires Windows x64');
+const external = args.includes('--external') || gpu;
 mkdirSync(resolve(root, 'target'), { recursive: true });
 const data = checking ? mkdtempSync(resolve(root, 'target/rubikcoin-check-')) : resolve(root, 'target/rubikcoin-local');
 const origin = 'http://localhost:3000';
@@ -79,6 +82,12 @@ try {
     await launch('cargo', ['build', '--locked', '-p', 'rubik-node', '-p', 'rubik-wallet'], root).done;
     await launch(process.execPath, [next, 'build'], app).done;
   }
+  if (gpu) {
+    const compiler = resolve(process.env.WINDIR ?? 'C:/Windows', 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+    await launch(compiler, ['/nologo', '/platform:x64', '/optimize+', `/out:${resolve(root,'target/cuda-hash.exe')}`, resolve(root,'gpu/cuda/Runner.cs')], root).done;
+    // Verify the actual GPU before advertising the stack as ready.
+    await launch(process.execPath, [resolve(root,'scripts/check-cuda-hash.mjs')], root).done;
+  }
   mkdirSync(data, { recursive: true });
   const nodeDir = resolve(data, 'node');
   const configFile = resolve(nodeDir, 'node.json');
@@ -102,7 +111,7 @@ try {
   const status = await until(() => json(`${nodeUrl}/v1/status`), 'node');
   launch(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', '3000'], app, 'website.log');
   await until(() => control(), 'website');
-  const worker = external ? launch(process.execPath, [resolve(root, 'scripts/cpu-worker.mjs')], root, 'worker.log') : null;
+  const worker = external ? launch(process.execPath, [resolve(root, gpu ? 'scripts/cuda-worker.mjs' : 'scripts/cpu-worker.mjs')], root, 'worker.log') : null;
   assert.equal((await control()).enabled, false);
   for (const scope of ['explorer', 'mining']) {
     const network = await json(`${origin}/api/${scope}?resource=network`);
@@ -114,7 +123,36 @@ try {
   const wallet = await json(`${origin}/api/wallet?address=${spec.miner}`);
   assert.equal(wallet.status.genesis, status.genesis);
   for (const page of ['explorer', 'mining', 'wallet']) assert.equal((await fetch(`${origin}/${page}`)).status, 200);
-  if (checking) {
+  if (checking && gpu) {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${origin}/mining`);
+      const section = page.getByRole('region', {name:'Mining control', exact:true});
+      const start = section.getByRole('button', {name:'Start mining', exact:true});
+      const halt = section.getByRole('button', {name:'Stop mining', exact:true});
+      await start.click({timeout:15000});
+      await until(async () => BigInt((await json(`${nodeUrl}/v1/status`)).height) > BigInt(status.height), 'GPU block');
+      await halt.click({timeout:15000});
+      const paused = await control(), first = await json(`${nodeUrl}/v1/status`);
+      assert.equal(paused.enabled, false);
+      assert.equal(paused.backend, 'external');
+      assert.equal(paused.telemetry.attempts, '0');
+      assert.ok(BigInt(paused.external_blocks_accepted) > 0n);
+      await delay(1800);
+      assert.equal((await json(`${nodeUrl}/v1/status`)).tip, first.tip);
+      assert.equal((await control()).external_blocks_accepted, paused.external_blocks_accepted);
+      await start.click({timeout:15000});
+      await until(async () => BigInt((await json(`${nodeUrl}/v1/status`)).height) > BigInt(first.height), 'GPU resumed');
+      await halt.click({timeout:15000});
+      assert.equal((await control()).enabled, false);
+      const logs = readFileSync(resolve(data,'worker.log'),'utf8').trim().split('\n');
+      assert.ok(logs.some(line => { try { const record = JSON.parse(line); return record.accepted === true && record.attempts === 65536; } catch { return false; } }), 'Missing GPU worker receipt');
+      console.log('GPU PANEL CHECK PASSED: actual browser Start/Stop/Start, GPU receipts and frozen tip while paused.');
+    } finally { await browser.close(); }
+    stop();
+  } else if (checking) {
     assert.equal((await fetch(`${nodeUrl}/v1/mining`)).status, 401);
     assert.equal((await fetch(`${origin}/api/mining/control`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://example.invalid' }, body: '{"enabled":true}' })).status, 403);
     assert.equal((await control({ enabled: true })).enabled, true);
@@ -199,5 +237,5 @@ try {
     assert.equal((await json(`${nodeUrl}/v1/transactions/${submitted.id}`)).status, 'confirmed');
     console.log(`COIN CHECK PASSED (${external ? 'external worker' : 'built-in CPU'}): measurements, pause/restart counters, locked rewards, maturity, exact balances/fees, signed transfer, duplicate submission, history and database restart.`);
     stop();
-  } else console.log(`RubikCoin local test network is ready. Mining is paused.\nExplorer: ${origin}/explorer\nMining: ${origin}/mining\nWallet: ${origin}/wallet\nWatch address: ${spec.miner}\nThe default address is a PUBLIC FIXTURE; use setup-local-wallet.ps1 for your own test wallet. Rewards mature after 100 blocks.\nData and logs: ${data}\nCtrl+C stops this stack; the database is preserved.`);
+  } else console.log(`RubikCoin local test network is ready. Mining is paused.\nWorker: ${gpu ? 'experimental CUDA GPU' : external ? 'external CPU' : 'built-in CPU'}\nExplorer: ${origin}/explorer\nMining: ${origin}/mining\nWallet: ${origin}/wallet\nWatch address: ${spec.miner}\nThe default address is a PUBLIC FIXTURE; use setup-local-wallet.ps1 for your own test wallet. Rewards mature after 100 blocks.\nData and logs: ${data}\nCtrl+C stops this stack; the database is preserved.`);
 } catch (error) { console.error(error); stop(1); }

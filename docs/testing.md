@@ -329,3 +329,7 @@ SHA-256. `node scripts/check-cuda-worker.mjs` verified Stop during GPU work and
 the node's acceptance and locked reward for both header formats. Build commands,
 hardware assumptions and limitations are in [CUDA prototype](cuda-prototype.md).
 These hardware checks are local and are not part of hosted CI.
+`npm run test:gpu -- --skip-build` from `explorer/` additionally starts the local
+stack in an isolated fixture directory, clicks Start/Stop/Start in Chromium,
+checks GPU worker receipts and verifies that the tip and accepted count remain
+frozen while paused. The launcher compiles and validates CUDA before startup.

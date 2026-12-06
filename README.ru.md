@@ -49,7 +49,9 @@ npm run local:coin
 `target/rubikcoin-local/`. `npm run test:coin` выполняет изолированную проверку.
 
 Для отдельного эталонного CPU-майнера: `npm run local:coin -- --external`.
-Запуск и остановка — теми же кнопками в панели. Экспериментальный GPU-воркер запускается отдельно; [инструкция](docs/cuda-prototype.md).
+Для экспериментального GPU-воркера на поддерживаемой Windows/NVIDIA: `npm run local:coin -- --gpu`.
+Затем откройте `/mining` и используйте Start/Stop. Режим выбирается при запуске,
+не в самой панели; [условия и проверки](docs/cuda-prototype.md).
 [Протокол заданий и проверки](docs/worker-api.md).
 
 ### Сайт и три локальных узла

@@ -53,7 +53,9 @@ Ports `3000`, `41021` and `42021` must be free. Ctrl+C stops the stack and prese
 Use `npm run test:coin` for an isolated build/start/mine/stop/restart check.
 
 Use `npm run local:coin -- --external` for the separate reference CPU worker,
-controlled by the same Start/Stop buttons. The experimental GPU worker is started separately; see [CUDA prototype](docs/cuda-prototype.md).
+controlled by the same Start/Stop buttons. On supported Windows/NVIDIA hardware,
+`npm run local:coin -- --gpu` starts the experimental GPU worker with the same
+panel; see [CUDA setup and limits](docs/cuda-prototype.md).
 [Job protocol and checks →](docs/worker-api.md)
 
 ### Website and three legacy local nodes
