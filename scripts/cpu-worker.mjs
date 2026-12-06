@@ -52,11 +52,11 @@ export async function runWorker({ origin, token, once = false, signal, searchJob
   if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
       || url.username || url.password || url.pathname !== '/' || url.search || url.hash
       || !/^[0-9a-fA-F]{64}$/.test(token ?? '')) throw Error('Use a loopback HTTP origin and a 64-hex control token');
-  async function request(path, method = 'GET', body) {
+  async function request(path, method = 'GET', body, requestSignal) {
     const response = await fetch(new URL(path, url), { method, redirect: 'error',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(3000)]) : AbortSignal.timeout(3000) });
+      signal: AbortSignal.any([signal, requestSignal, AbortSignal.timeout(3000)].filter(Boolean)) });
     if (response.status === 409 || response.status === 429) { await response.body?.cancel(); return null; }
     if (!response.ok) { await response.body?.cancel(); throw Error(`Worker request failed: HTTP ${response.status}`); }
     const reader = response.body.getReader();
@@ -69,13 +69,15 @@ export async function runWorker({ origin, token, once = false, signal, searchJob
     const job = await request('/v1/mining/jobs', 'POST', {});
     if (!job) { if (once) throw Error('No work available: enable external mining on the node'); await delay(1000, undefined, { signal }); continue; }
     parseJob(job);
-    let lastCheck = 0;
+    let lastCheck = -Infinity;
     const started = performance.now();
     try {
-      const result = await searchJob(job, async () => {
+      const result = await searchJob(job, async checkSignal => {
         if (performance.now() - lastCheck < 250) return true;
+        const current = Boolean(await request(`/v1/mining/jobs/${job.job_id}`, 'GET', undefined, checkSignal));
+        // An aborted request must not count as a successful recent lease check.
         lastCheck = performance.now();
-        return Boolean(await request(`/v1/mining/jobs/${job.job_id}`));
+        return current;
       }, signal);
       if (result.nonce !== undefined) {
         let accepted;

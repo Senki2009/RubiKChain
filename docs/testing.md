@@ -340,3 +340,10 @@ and validates CUDA before startup.
 does not receive the mining control token, including mixed-case environment keys,
 while preserving the parent worker's environment. This check runs without CUDA
 and is included in Explorer CI.
+
+The same suite tests the CUDA worker wrapper without NVIDIA hardware: it uses
+CPU-generated digests for both header formats, rejects corrupt output and starts
+real disposable subprocesses to verify termination on Stop, lease expiry, caller
+abort and lease-check failure. It also checks cancellation of a pending HTTP lease
+request and cleanup of polling after completion. GPU hash correctness still needs
+the separate hardware checks above.

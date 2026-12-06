@@ -78,3 +78,29 @@ test('lost submission response reports the computed block without retrying or le
     assert.equal(cancellations, 1);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
+
+test('a GPU batch can cancel its in-flight HTTP lease check', async () => {
+  let received, leaseChecks = 0;
+  const checking = new Promise(resolve => { received = resolve; });
+  const job = fixture();
+  const server = createServer((request, response) => {
+    request.resume();
+    if (request.method === 'GET' && ++leaseChecks === 1) { received(); return; } // Simulate a stalled node.
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify(request.method === 'DELETE' ? { cancelled: true } : job));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await runWorker({ origin: `http://127.0.0.1:${server.address().port}`, token: 'ab'.repeat(32),
+      once: true, signal: AbortSignal.timeout(5000), searchJob: async (_job, isCurrent) => {
+        const abort = new AbortController();
+        const pending = isCurrent(abort.signal);
+        await checking;
+        abort.abort();
+        await assert.rejects(pending, { name: 'AbortError' });
+        assert.equal(await isCurrent(), true);
+        assert.equal(leaseChecks, 2, 'a cancelled request must not suppress the next check');
+        return { attempts: null, cancelled: true };
+      } });
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});

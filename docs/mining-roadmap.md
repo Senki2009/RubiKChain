@@ -50,6 +50,8 @@ An experimental [Windows/NVIDIA prototype](cuda-prototype.md) reproduces the
 custom header and hash domain and has been checked on one RTX 3050. It has not
 been benchmarked or tested on other GPUs. The local launcher can select CUDA at
 startup, with Start/Stop in the panel; selection inside the page is not implemented.
+During CUDA computation, lease polling aborts the process on observed Stop or
+stale work, with deadline and cancellation checks covered by hardware-free tests.
 The low-difficulty local fixture is not a useful throughput benchmark.
 Existing Bitcoin miners are not automatically compatible.
 

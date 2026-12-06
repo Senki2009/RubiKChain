@@ -78,12 +78,17 @@ and startup hash check; the standalone hash check filters it before spawning
 the runner. The runner compiles its kernel at runtime for each job and copies
 all hashes back; this is deliberately unoptimized. Its `attempts` field counts
 the full GPU batch, including work done after another nonce may already have met
-the target. Node CPU telemetry does not include GPU attempts.
+the target. An interrupted process reports `attempts: null` because its completed
+hash count is unknown; cancellation before launch reports zero. Node CPU telemetry
+does not include GPU attempts.
 
 The client validates the node job, tests lease status before and after each GPU
-batch, checks its deadline and independently recomputes the selected hash on the
-CPU before submitting. Stop invalidates the job immediately on the node; a batch
-already running may finish before the worker observes it. The node remains the
+batch, and checks it every 250 ms during computation (plus request latency).
+Observed invalidation, local cancellation or lease expiry aborts the CUDA process.
+A failed status check also aborts computation and reports an error. Pending checks
+are cancelled when computation ends. This is not a hard real-time Stop guarantee.
+The client independently recomputes the selected hash on the CPU before submitting.
+Stop invalidates the job immediately on the node. The node remains the
 authority for target, timestamp and proof validation. If a submission response is
 lost, the existing worker protocol reports the block ID without retrying.
 

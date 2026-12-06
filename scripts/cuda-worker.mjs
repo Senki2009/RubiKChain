@@ -4,29 +4,55 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseJob, runWorker } from './cpu-worker.mjs';
 import { withoutMiningToken } from './lib/worker-env.mjs';
 
 const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const runner=resolve(root,'target/cuda-hash.exe'), kernel=resolve(root,'gpu/cuda/kernel.cu');
-const execute=promisify(execFile);
+// Injectable executor lets CI exercise cancellation without NVIDIA hardware.
+export function createCudaSearch(execute = promisify(execFile)) {
+  return (job, isCurrent, signal) => searchCudaImpl(execute, job, isCurrent, signal);
+}
 
-export async function searchCuda(job, isCurrent=async()=>true, signal) {
+async function searchCudaImpl(execute, job, isCurrent=async()=>true, signal) {
   const {header,offset,start,end,ttl,target}=parseJob(job);
   const deadline=performance.now()+ttl;
   if(signal?.aborted || !await isCurrent() || signal?.aborted || performance.now()>=deadline) return {attempts:0,cancelled:true};
   const count=Number(end-start+1n);
-  let stdout;
+  const cancel = new AbortController(), finished = new AbortController();
+  const batchSignal = signal ? AbortSignal.any([signal, cancel.signal]) : cancel.signal;
+  const watchSignal = AbortSignal.any([batchSignal, finished.signal]);
+  const expiry = setTimeout(() => cancel.abort(), Math.max(1, Math.ceil(deadline-performance.now())));
+  let statusError;
+  const watcher = (async () => {
+    try {
+      while (!watchSignal.aborted) {
+        await delay(250, undefined, { signal: watchSignal });
+        if (!await isCurrent(watchSignal)) { cancel.abort(); return; }
+      }
+    } catch (error) {
+      if (!watchSignal.aborted) { statusError = error; cancel.abort(); }
+    }
+  })();
+  let stdout, computationError;
   try {
     ({stdout}=await execute(runner,[kernel,job.header_hex,start.toString(),String(count)], {
-      encoding:'utf8',maxBuffer:count*64+4096,timeout:Math.max(1,Math.floor(deadline-performance.now())),signal,windowsHide:true,
+      encoding:'utf8',maxBuffer:count*64+4096,signal:batchSignal,windowsHide:true,
       // Never forward the node capability to the CUDA subprocess.
       env:withoutMiningToken(),
     }));
   } catch(error) {
-    if(signal?.aborted || performance.now()>=deadline) return {attempts:0,cancelled:true};
-    throw Error(`CUDA computation failed: ${error.message}`);
+    computationError = error;
+  } finally {
+    clearTimeout(expiry);
+    finished.abort();
+    await watcher;
   }
+  if (statusError) throw Error(`CUDA lease check failed: ${statusError.message}`);
+  // An interrupted native process cannot report how many hashes it completed.
+  if (batchSignal.aborted || performance.now()>=deadline) return {attempts:null,cancelled:true};
+  if (computationError) throw Error(`CUDA computation failed: ${computationError.message}`);
   const hashes=stdout.trim();
   if(hashes.length!==count*64 || !/^[0-9a-f]+$/.test(hashes)) throw Error('Invalid CUDA digest output');
   if(signal?.aborted || performance.now()>=deadline || !await isCurrent() || signal?.aborted || performance.now()>=deadline) return {attempts:count,cancelled:true};
@@ -41,6 +67,8 @@ export async function searchCuda(job, isCurrent=async()=>true, signal) {
   }
   return {attempts:count,exhausted:true};
 }
+
+export const searchCuda = createCudaSearch();
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const abort=new AbortController();
