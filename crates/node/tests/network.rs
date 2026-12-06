@@ -3,6 +3,9 @@ use rubik_core::{Block, Genesis, Transaction};
 use rubik_node::{network::NetworkConfig, start, Config, Handle};
 use tokio::time::{sleep, timeout, Duration};
 
+#[path = "support/partition.rs"]
+mod partition;
+
 // Each scenario runs concurrent nodes; serialize scenarios to avoid competing
 // fsync-heavy databases turning wall-clock network deadlines into disk benchmarks.
 static NETWORK_SCENARIO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -644,6 +647,166 @@ async fn two_live_miners_and_observer_converge_after_mining_is_paused() {
     a_task.await.unwrap().unwrap();
     b_task.await.unwrap().unwrap();
     c_task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn live_partition_reconnects_miners_and_rolls_back_conflicting_spend() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
+    use rubik_core::monetary::{MonetaryPolicy, INITIAL_SUBSIDY, MATURITY};
+    let dir = tempfile::tempdir().unwrap();
+    let key = SigningKey::from_bytes(&[41; 32]);
+    let sender = key.verifying_key().to_bytes();
+    let mut cfg_a = config(dir.path(), "partition_a", vec![]);
+    cfg_a.genesis.monetary_policy = Some(MonetaryPolicy::RubikCoinV1);
+    cfg_a.genesis.allocations.clear();
+    cfg_a.genesis.difficulty_bits = 1;
+    cfg_a.miner = sender;
+    cfg_a.tick_ms = 60;
+    cfg_a.hashes_per_tick = 256;
+    let (a, a_task) = start(cfg_a.clone()).unwrap();
+    let link = partition::Link::new(address(&a).await).await;
+    let mut cfg_b = cfg_a.clone();
+    cfg_b.database = dir
+        .path()
+        .join("partition_b.redb")
+        .to_string_lossy()
+        .into_owned();
+    cfg_b.miner = [42; 32];
+    cfg_b.tick_ms = 30;
+    cfg_b.network.as_mut().unwrap().bootstrap = vec![link.address.clone()];
+    let (b, b_task) = start(cfg_b.clone()).unwrap();
+
+    // Mine the common prefix live, including enough maturity to fund both spends.
+    a.set_mining(true).await.unwrap();
+    timeout(Duration::from_secs(20), async {
+        while a.status().await.unwrap().height <= MATURITY {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("common-prefix mining stalled");
+    a.set_mining(false).await.unwrap();
+    let common = a.status().await.unwrap();
+    wait_tip(&b, common.tip).await;
+    assert_eq!(a.status().await.unwrap().peers, 1);
+    assert_eq!(b.status().await.unwrap().peers, 1);
+
+    link.set_connected(false).await;
+    timeout(Duration::from_secs(10), async {
+        while a.status().await.unwrap().peers != 0 || b.status().await.unwrap().peers != 0 {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("TCP partition did not disconnect peers");
+    let orphan = Transaction::sign(&key, cfg_a.genesis.chain_id, [43; 32], 125_000_000, 3, 0);
+    let winner = Transaction::sign(&key, cfg_a.genesis.chain_id, [44; 32], 250_000_000, 7, 0);
+    a.submit(serde_json::to_vec(&orphan).unwrap())
+        .await
+        .unwrap();
+    b.submit(serde_json::to_vec(&winner).unwrap())
+        .await
+        .unwrap();
+    a.set_mining(true).await.unwrap();
+    b.set_mining(true).await.unwrap();
+    timeout(Duration::from_secs(20), async {
+        loop {
+            let sa = a.status().await.unwrap();
+            let sb = b.status().await.unwrap();
+            assert_eq!(sa.peers, 0);
+            assert_eq!(sb.peers, 0);
+            if sa.height >= common.height + 20 && sb.height >= sa.height + 20 {
+                break;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("isolated miners did not build distinct branches");
+    let isolated_a = a.status().await.unwrap();
+    let isolated_b = b.status().await.unwrap();
+    assert_ne!(isolated_a.tip, isolated_b.tip);
+    assert_eq!(
+        a.account([43; 32]).await.unwrap().unwrap().balance,
+        125_000_000
+    );
+    assert_eq!(
+        b.account([44; 32]).await.unwrap().unwrap().balance,
+        250_000_000
+    );
+    assert!(a.account([44; 32]).await.unwrap().is_none());
+    assert!(b.account([43; 32]).await.unwrap().is_none());
+
+    // Restore only the transport. Neither actor nor miner is restarted or paused.
+    link.set_connected(true).await;
+    timeout(Duration::from_secs(45), async {
+        loop {
+            let sa = a.status().await.unwrap();
+            let sb = b.status().await.unwrap();
+            if sa.peers == 1
+                && sb.peers == 1
+                && sa.height > isolated_a.height
+                && sb.height > isolated_b.height
+                && a.account([44; 32])
+                    .await
+                    .unwrap()
+                    .is_some_and(|v| v.balance == 250_000_000)
+            {
+                break;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("live miners did not reconnect and adopt the winning spend");
+    a.set_mining(false).await.unwrap();
+    b.set_mining(false).await.unwrap();
+    timeout(Duration::from_secs(15), async {
+        while a.status().await.unwrap().tip != b.status().await.unwrap().tip {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("paused miners did not settle on the same tip");
+    let final_status = a.status().await.unwrap();
+    for handle in [&a, &b] {
+        let status = handle.status().await.unwrap();
+        assert_eq!(status.tip, final_status.tip);
+        assert_eq!(status.state_root, final_status.state_root);
+        assert_eq!(status.chainwork, u128::from(final_status.height) * 2);
+        assert_eq!(status.pending, 0, "conflicting orphan must not be requeued");
+        assert!(handle.account([43; 32]).await.unwrap().is_none());
+        assert_eq!(
+            handle.account([44; 32]).await.unwrap().unwrap().balance,
+            250_000_000
+        );
+        assert_eq!(handle.account(sender).await.unwrap().unwrap().nonce, 1);
+        handle.shutdown().await.unwrap();
+    }
+    a_task.await.unwrap().unwrap();
+    b_task.await.unwrap().unwrap();
+    drop((a, b, link));
+
+    let store_a = rubik_storage::ChainStore::open(&cfg_a.database, &cfg_a.genesis).unwrap();
+    let store_b = rubik_storage::ChainStore::open(&cfg_b.database, &cfg_b.genesis).unwrap();
+    assert_eq!(store_a.ledger(), store_b.ledger());
+    for store in [&store_a, &store_b] {
+        assert_eq!(store.ledger().tip, final_status.tip);
+        assert!(store.transaction_block(&orphan.id()).is_none());
+        assert!(store.transaction_block(&winner.id()).is_some());
+        let rewards = store.ledger().rewards.as_ref().unwrap();
+        assert_eq!(rewards.minted, final_status.height * INITIAL_SUBSIDY);
+        let available: u64 = store
+            .ledger()
+            .state
+            .0
+            .values()
+            .map(|account| account.balance)
+            .sum();
+        let locked: u64 = rewards.pending.values().map(|(_, amount)| amount).sum();
+        assert_eq!(available + locked, rewards.minted);
+        assert_eq!(rewards.pending.len(), MATURITY as usize);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

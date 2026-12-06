@@ -44,6 +44,10 @@ The TCP/Noise integration test also checks that receiving a shorter/heavier bran
 invalidates an unexpired worker job and its valid proof through HTTP; the next job
 uses the winning parent and target. Reward rollback and database replay remain
 part of that scenario. Its divergent histories are built before peers connect.
+Fixed-difficulty RubikCoin also has a live two-miner partition test: a TCP gate
+cuts and restores the connection while both actors remain running. The scenario
+checks competing spends, automatic reconnection during mining, convergence,
+orphan rollback and database replay. Timed partition testing remains outstanding.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.

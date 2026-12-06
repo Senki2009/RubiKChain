@@ -292,6 +292,35 @@ respectively. These are single-machine fixture results, not hashrate measurement
 The default-duration load check is included in CI; longer endurance, multi-host
 stress and real GPU measurements remain.
 
+## Live RubikCoin partition and reconnection
+
+The network scenario
+`live_partition_reconnects_miners_and_rolls_back_conflicting_spend` starts two
+fixed-difficulty RubikCoin node actors with separate databases. A test-only TCP
+proxy forwards their encrypted Noise connection. It drops existing sockets and
+rejects new dials during the partition; neither node is stopped. mDNS is disabled
+and the proxy is the only bootstrap route.
+
+The common prefix is mined live through reward maturity. During disconnection,
+both miners extend distinct branches containing conflicting spends of the same
+nonce. The test checks zero peers, independent progress and separate recipient
+balances. It restores the proxy while both miners are still enabled, waits for
+automatic reconnection and adoption of the greater-work branch, then pauses both
+miners to check their settled tip, state root, chainwork and empty mempools.
+The losing transfer must disappear from balances and the canonical transaction
+index. Reopening both databases must reproduce identical ledgers, minted supply
+and available-plus-locked conservation.
+
+This is one bounded loopback partition with live CPU mining on fixed difficulty.
+It does not test timed retargeting under partition, multiple hosts, arbitrary
+packet loss, hostile peers or sustained churn. The existing Rust CI runs it with
+the network suite; no proxy or fault-injection API is added to the production node.
+
+On 2026-12-06, the isolated scenario passed in 9.66 seconds on Windows. The full
+network suite then passed all nine scenarios in 25.38 seconds. Clippy for the
+network target with warnings denied, workspace formatting and diff checks passed.
+These are local results; they do not establish the outcome of remote CI.
+
 ## Timed workers and retarget boundaries
 
 The TCP/Noise network regression also holds an external worker lease and a valid
