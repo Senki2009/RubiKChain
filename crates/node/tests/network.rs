@@ -405,6 +405,8 @@ async fn timed_rubikcoin_sync_prefers_shorter_heavier_branch_and_replays_target(
     slow_cfg.genesis.allocations.clear();
     slow_cfg.genesis.monetary_policy = Some(MonetaryPolicy::RubikCoinV1);
     slow_cfg.genesis.timing = Some(TimingConfig { genesis_time: 1000 });
+    slow_cfg.mining_backend = rubik_node::MiningBackend::External;
+    slow_cfg.mining = true;
     let mut fast_cfg = slow_cfg.clone();
     fast_cfg.database = dir
         .path()
@@ -437,10 +439,98 @@ async fn timed_rubikcoin_sync_prefers_shorter_heavier_branch_and_replays_target(
         a.account([31; 32]).await.unwrap().unwrap().balance,
         10 * INITIAL_SUBSIDY
     );
+    // Hold a valid solution on the old tip before the peer supplies its heavier fork.
+    // This covers P2P-driven lease invalidation, not direct Handle::import calls.
+    let token = "e".repeat(64); // Public test-only operator capability.
+    let server = rubik_node::api::start_with_control(
+        a.clone(),
+        rubik_node::api::ApiConfig {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            allowed_origins: vec![],
+        },
+        &slow_cfg.genesis,
+        Some(token.clone()),
+    )
+    .await
+    .unwrap();
+    let base = format!("http://{}/v1/mining", server.address);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()
+        .unwrap();
+    let issue = || {
+        client
+            .post(format!("{base}/jobs"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({}))
+    };
+    let lease_started = std::time::Instant::now();
+    let old: serde_json::Value = issue()
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(old["parent"], hex::encode(slow.tip));
+    assert_eq!(old["target"], hex::encode(slow.target().unwrap()));
+    let mut bytes = hex::decode(old["header_hex"].as_str().unwrap()).unwrap();
+    let offset = old["nonce_offset"].as_u64().unwrap() as usize;
+    let nonce_start: u64 = old["nonce_start"].as_str().unwrap().parse().unwrap();
+    let nonce_end: u64 = old["nonce_end"].as_str().unwrap().parse().unwrap();
+    let nonce = (nonce_start..=nonce_end)
+        .find(|nonce| {
+            bytes[offset..offset + 8].copy_from_slice(&nonce.to_le_bytes());
+            rubik_core::crypto::hash(&[&bytes]) <= slow.target().unwrap()
+        })
+        .expect("old job must have a valid PoW solution in its assigned range");
     fast_cfg.network.as_mut().unwrap().bootstrap = vec![address(&a).await];
     let (b, b_task) = start(fast_cfg.clone()).unwrap();
     wait_tip(&a, fast.tip).await;
     wait_tip(&b, fast.tip).await;
+    assert_eq!(
+        client
+            .get(format!("{base}/jobs/{}", old["job_id"].as_str().unwrap()))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    assert_eq!(
+        client
+            .post(format!("{base}/solutions"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({"job_id":old["job_id"],"nonce":nonce.to_string()}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    // Do not let natural expiry masquerade as successful reorganization handling.
+    let lease_ms: u64 = old["expires_in_ms"].as_str().unwrap().parse().unwrap();
+    assert!(
+        lease_started.elapsed() < Duration::from_millis(lease_ms),
+        "P2P reorg check exceeded the old lease deadline; invalidation is unproven"
+    );
+    let fresh: serde_json::Value = issue()
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(fresh["height"], "106");
+    assert_eq!(fresh["parent"], hex::encode(fast.tip));
+    assert_eq!(fresh["target"], hex::encode(fast.target().unwrap()));
+    assert_ne!(fresh["job_id"], old["job_id"]);
+    assert_ne!(fresh["target"], old["target"]);
     for handle in [&a, &b] {
         let status = handle.status().await.unwrap();
         assert_eq!(status.height, 105);
@@ -454,6 +544,7 @@ async fn timed_rubikcoin_sync_prefers_shorter_heavier_branch_and_replays_target(
             5 * INITIAL_SUBSIDY
         );
     }
+    server.shutdown().await.unwrap();
     for handle in [&a, &b] {
         handle.shutdown().await.unwrap();
     }

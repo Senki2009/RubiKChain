@@ -294,6 +294,17 @@ stress and real GPU measurements remain.
 
 ## Timed workers and retarget boundaries
 
+The TCP/Noise network regression also holds an external worker lease and a valid
+solution on the 110-block branch before connecting the 105-block, heavier peer.
+After P2P synchronization, both checking the old lease and submitting its valid
+proof return HTTP 409. The assertion must finish before the old lease's deadline,
+so natural expiry cannot hide missing reorganization invalidation. A fresh job
+has height 106, the winning parent and its changed target. The same scenario
+checks reward rollback and full database replay. Histories are constructed before
+connection; this is not continuous mining during a live partition or a multi-host
+test. On 2026-12-06, all eight network tests passed on Windows in 14.31 seconds;
+targeted Clippy with warnings denied and workspace formatting also passed.
+
 `cargo test --locked -p rubik-node --test mining_jobs` also covers concurrent
 worker solutions at height 60 for both fast and slow histories. Exactly one
 sibling is accepted, the boundary contributes old-target work, and height 61
