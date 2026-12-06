@@ -4,10 +4,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutMiningToken } from './lib/worker-env.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const runner = resolve(root, 'target/cuda-hash.exe');
 const kernel = resolve(root, 'gpu/cuda/kernel.cu');
+const env = withoutMiningToken();
 function fixture(timed) {
   const domain = Buffer.from(timed ? 'rubik/block/timed/v1' : 'rubik/block/v1');
   const header = Buffer.alloc(timed ? 220 : 206);
@@ -18,7 +20,7 @@ function fixture(timed) {
   return header;
 }
 function check(header, start, count, golden) {
-  const run=spawnSync(runner,[kernel,header.toString('hex'),start.toString(),String(count)], {encoding:'utf8',maxBuffer:count*64+4096,timeout:45000,windowsHide:true});
+  const run=spawnSync(runner,[kernel,header.toString('hex'),start.toString(),String(count)], {env,encoding:'utf8',maxBuffer:count*64+4096,timeout:45000,windowsHide:true});
   if (run.error) throw run.error;
   assert.equal(run.status,0,run.stderr);
   const digests=run.stdout.trim(); assert.match(digests,/^[0-9a-f]+$/); assert.equal(digests.length,count*64);
@@ -39,6 +41,8 @@ for (const [timed,golden] of [[false,'9362cd55e19842f393448ae2060b34aaf37d19ad1c
   check(header,0n,65536);
   check(header,(1n<<64n)-129n,129);
 }
-const invalid=spawnSync(runner,[kernel,fixture(false).toString('hex'),'18446744073709551615','2'],{encoding:'utf8',windowsHide:true});
-assert.notEqual(invalid.status,0);
+const invalid=spawnSync(runner,[kernel,fixture(false).toString('hex'),'18446744073709551615','2'],{env,encoding:'utf8',timeout:45000,windowsHide:true});
+if (invalid.error) throw invalid.error;
+assert.equal(invalid.status,1,invalid.stderr);
+assert.match(invalid.stderr,/Invalid range/);
 console.log('CUDA HASH CHECK PASSED: exact fixed vectors, full nonce ranges and u64 boundary.');

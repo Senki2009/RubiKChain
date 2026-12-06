@@ -332,4 +332,11 @@ These hardware checks are local and are not part of hosted CI.
 `npm run test:gpu -- --skip-build` from `explorer/` additionally starts the local
 stack in an isolated fixture directory, clicks Start/Stop/Start in Chromium,
 checks GPU worker receipts and verifies that the tip and accepted count remain
-frozen while paused. The launcher compiles and validates CUDA before startup.
+frozen while paused. Commands are delayed by 300 ms, and the test waits for the
+matching POST acknowledgement before checking the result. The launcher compiles
+and validates CUDA before startup.
+
+`node --test scripts/tests/*.test.mjs` also verifies that an offline child process
+does not receive the mining control token, including mixed-case environment keys,
+while preserving the parent worker's environment. This check runs without CUDA
+and is included in Explorer CI.

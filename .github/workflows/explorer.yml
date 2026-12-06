@@ -18,7 +18,7 @@ jobs:
           cache-dependency-path: explorer/package-lock.json
       - run: npm ci
       - run: npm test
-      - run: node --test scripts/tests/cpu-worker.test.mjs
+      - run: node --test scripts/tests/*.test.mjs
         working-directory: .
       - run: npm run typecheck
       - run: npm run build

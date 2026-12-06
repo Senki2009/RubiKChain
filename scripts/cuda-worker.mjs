@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { parseJob, runWorker } from './cpu-worker.mjs';
+import { withoutMiningToken } from './lib/worker-env.mjs';
 
 const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const runner=resolve(root,'target/cuda-hash.exe'), kernel=resolve(root,'gpu/cuda/kernel.cu');
@@ -20,7 +21,7 @@ export async function searchCuda(job, isCurrent=async()=>true, signal) {
     ({stdout}=await execute(runner,[kernel,job.header_hex,start.toString(),String(count)], {
       encoding:'utf8',maxBuffer:count*64+4096,timeout:Math.max(1,Math.floor(deadline-performance.now())),signal,windowsHide:true,
       // Never forward the node capability to the CUDA subprocess.
-      env:Object.fromEntries(Object.entries(process.env).filter(([key])=>key.toUpperCase()!=='RUBIK_MINING_CONTROL_TOKEN')),
+      env:withoutMiningToken(),
     }));
   } catch(error) {
     if(signal?.aborted || performance.now()>=deadline) return {attempts:0,cancelled:true};

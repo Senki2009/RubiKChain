@@ -34,8 +34,10 @@ npx playwright install chromium
 npm run test:gpu -- --skip-build
 ```
 
-This opens a real browser, presses Start, Stop, and Start again, verifies GPU
-receipts and checks that the tip and accepted count remain frozen while paused.
+This opens a real browser, presses Start, Stop, and Start again, waits for each
+control acknowledgement, verifies GPU receipts and checks that the tip and
+accepted count remain frozen while paused. Control requests are deliberately
+delayed by 300 ms to exercise asynchronous button handling.
 The check uses an isolated fixture database and does not open a user wallet.
 
 ## Build and check (PowerShell, repository root)
@@ -71,7 +73,9 @@ node scripts/cuda-worker.mjs
 `--once` runs one job. Start/Stop must be controlled on that same node. The
 capability also controls mining, so only trusted local processes should receive
 it. The CUDA child receives header bytes and the nonce range, not the capability
-or wallet keys. The runner compiles its kernel at runtime for each job and copies
+or wallet keys. The launcher also removes the capability from the C# compiler
+and startup hash check; the standalone hash check filters it before spawning
+the runner. The runner compiles its kernel at runtime for each job and copies
 all hashes back; this is deliberately unoptimized. Its `attempts` field counts
 the full GPU batch, including work done after another nonce may already have met
 the target. Node CPU telemetry does not include GPU attempts.

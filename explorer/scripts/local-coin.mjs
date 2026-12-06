@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes, createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { withoutMiningToken } from '../../scripts/lib/worker-env.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(app, '..');
@@ -36,10 +37,10 @@ function stop(code = 0) {
   process.exitCode = code;
   for (const child of children) child.kill('SIGTERM');
 }
-function launch(command, args, cwd, log) {
+function launch(command, args, cwd, log, childEnv = env) {
   if (stopping) throw Error('Startup cancelled');
   const fd = log ? openSync(resolve(data, log), 'a') : undefined;
-  const child = spawn(command, args, { cwd, env, windowsHide: true, stdio: fd === undefined ? 'inherit' : ['ignore', fd, fd] });
+  const child = spawn(command, args, { cwd, env: childEnv, windowsHide: true, stdio: fd === undefined ? 'inherit' : ['ignore', fd, fd] });
   if (fd !== undefined) closeSync(fd);
   children.add(child);
   child.done = new Promise((ok, fail) => {
@@ -84,9 +85,10 @@ try {
   }
   if (gpu) {
     const compiler = resolve(process.env.WINDIR ?? 'C:/Windows', 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
-    await launch(compiler, ['/nologo', '/platform:x64', '/optimize+', `/out:${resolve(root,'target/cuda-hash.exe')}`, resolve(root,'gpu/cuda/Runner.cs')], root).done;
+    const offlineEnv = withoutMiningToken(env);
+    await launch(compiler, ['/nologo', '/platform:x64', '/optimize+', `/out:${resolve(root,'target/cuda-hash.exe')}`, resolve(root,'gpu/cuda/Runner.cs')], root, undefined, offlineEnv).done;
     // Verify the actual GPU before advertising the stack as ready.
-    await launch(process.execPath, [resolve(root,'scripts/check-cuda-hash.mjs')], root).done;
+    await launch(process.execPath, [resolve(root,'scripts/check-cuda-hash.mjs')], root, undefined, offlineEnv).done;
   }
   mkdirSync(data, { recursive: true });
   const nodeDir = resolve(data, 'node');
@@ -128,13 +130,27 @@ try {
     const browser = await chromium.launch({headless:true});
     try {
       const page = await browser.newPage();
+      // Exercise a delayed control response instead of relying on loopback speed.
+      await page.route('**/api/mining/control', async route => {
+        if (route.request().method() === 'POST') await delay(300);
+        await route.continue();
+      });
       await page.goto(`${origin}/mining`);
       const section = page.getByRole('region', {name:'Mining control', exact:true});
       const start = section.getByRole('button', {name:'Start mining', exact:true});
       const halt = section.getByRole('button', {name:'Stop mining', exact:true});
-      await start.click({timeout:15000});
+      async function setMining(button, enabled) {
+        const [response] = await Promise.all([
+          page.waitForResponse(response => response.url() === `${origin}/api/mining/control`
+            && response.request().method() === 'POST', {timeout:15000}),
+          button.click({timeout:15000}),
+        ]);
+        assert.equal(response.status(), 200);
+        assert.equal((await response.json()).enabled, enabled);
+      }
+      await setMining(start, true);
       await until(async () => BigInt((await json(`${nodeUrl}/v1/status`)).height) > BigInt(status.height), 'GPU block');
-      await halt.click({timeout:15000});
+      await setMining(halt, false);
       const paused = await control(), first = await json(`${nodeUrl}/v1/status`);
       assert.equal(paused.enabled, false);
       assert.equal(paused.backend, 'external');
@@ -143,9 +159,9 @@ try {
       await delay(1800);
       assert.equal((await json(`${nodeUrl}/v1/status`)).tip, first.tip);
       assert.equal((await control()).external_blocks_accepted, paused.external_blocks_accepted);
-      await start.click({timeout:15000});
+      await setMining(start, true);
       await until(async () => BigInt((await json(`${nodeUrl}/v1/status`)).height) > BigInt(first.height), 'GPU resumed');
-      await halt.click({timeout:15000});
+      await setMining(halt, false);
       assert.equal((await control()).enabled, false);
       const logs = readFileSync(resolve(data,'worker.log'),'utf8').trim().split('\n');
       assert.ok(logs.some(line => { try { const record = JSON.parse(line); return record.accepted === true && record.attempts === 65536; } catch { return false; } }), 'Missing GPU worker receipt');
