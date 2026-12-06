@@ -1,0 +1,57 @@
+# Experimental NVIDIA CUDA worker
+
+This is a correctness prototype for a local test node, tested on Windows x64 with
+an NVIDIA GeForce RTX 3050, driver 610.88, CUDA Toolkit 12.8 and Node.js 22. It
+uses the first CUDA device and compiles for compute capability 8.6; other devices,
+drivers, operating systems and configurations have not been verified. The panel
+and local launcher still start the CPU worker. There is no GPU selector, pool,
+automatic reconnect, hardware tuning or optimized hashrate measurement.
+
+## Build and check (PowerShell, repository root)
+
+Install the NVIDIA driver and CUDA 12.8 runtime compilation libraries, and ensure
+the CUDA `bin` directory containing `nvrtc64_120_0.dll` is on PATH. Windows .NET
+Framework's C# compiler builds the small host program into ignored `target/`:
+
+```powershell
+New-Item -ItemType Directory -Force target | Out-Null
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /optimize+ /out:target\cuda-hash.exe gpu\cuda\Runner.cs
+node scripts/check-cuda-hash.mjs
+cargo build --locked -p rubik-node
+node scripts/check-cuda-worker.mjs
+```
+
+The first check compares every GPU digest in two 65,536-nonce ranges, plus fixed
+consensus vectors and u64 boundary cases, with Node's CPU SHA-256. The second
+uses isolated nodes, checks Stop during GPU computation and submits a real GPU
+solution for both legacy and timed formats; it verifies the node's accepted count
+and locked test reward. These checks need a working GPU and are not run by the
+normal GitHub CI runners. Temporary chain data is under ignored `target/`.
+
+For manual local integration, configure an external-mode node and share its
+operator token as described in [worker API](worker-api.md). In the worker's
+PowerShell process set `RUBIK_WORKER_URL` to that loopback node's HTTP origin and
+`RUBIK_MINING_CONTROL_TOKEN` to the same capability, then run:
+
+```powershell
+node scripts/cuda-worker.mjs
+```
+
+`--once` runs one job. Start/Stop must be controlled on that same node. The
+capability also controls mining, so only trusted local processes should receive
+it. The CUDA child receives header bytes and the nonce range, not the capability
+or wallet keys. The runner compiles its kernel at runtime for each job and copies
+all hashes back; this is deliberately unoptimized. Its `attempts` field counts
+the full GPU batch, including work done after another nonce may already have met
+the target. Node CPU telemetry does not include GPU attempts.
+
+The client validates the node job, tests lease status before and after each GPU
+batch, checks its deadline and independently recomputes the selected hash on the
+CPU before submitting. Stop invalidates the job immediately on the node; a batch
+already running may finish before the worker observes it. The node remains the
+authority for target, timestamp and proof validation. If a submission response is
+lost, the existing worker protocol reports the block ID without retrying.
+
+These local tests do not establish performance, cross-device correctness, public
+network safety or pool readiness. The GPU kernel has not received an independent
+security or correctness audit; continue using disposable test data.

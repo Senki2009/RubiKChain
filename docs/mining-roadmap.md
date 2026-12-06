@@ -40,16 +40,17 @@ ID when a submission response is lost, without automatic resubmission.
 Timed checks now cross an epoch with four real workers and independently verify
 target/work arithmetic and restart. Rust HTTP tests cover both retarget directions,
 jobs after a shorter/heavier branch wins, and future-parent waits.
-Next: a GPU prototype verified against the CPU vectors on available hardware;
-longer endurance and multi-node clock/partition simulations remain separate
-validation work. No pool or public worker service is implied by this API.
+A separate CUDA prototype has been compared with CPU vectors and tested against
+isolated nodes. Longer endurance and multi-node clock/partition simulations remain
+separate validation work. No pool or public worker service is implied by this API.
 
 ## GPU and pools
 
-GPU support is not implemented. A prototype must reproduce the exact custom
-header encoding and hash domain, then be measured on real hardware. The low
-difficulty local fixture is not a useful hardware throughput benchmark. Existing
-Bitcoin miners are not automatically compatible.
+An experimental [Windows/NVIDIA prototype](cuda-prototype.md) reproduces the
+custom header and hash domain and has been checked on one RTX 3050. It is not
+integrated into the dashboard launcher and has not been benchmarked or tested on
+other GPUs. The low-difficulty local fixture is not a useful throughput benchmark.
+Existing Bitcoin miners are not automatically compatible.
 
 A pool is also not implemented. It requires share targets distinct from network
 targets, duplicate/stale-share rejection, durable accounting, an explicit payout

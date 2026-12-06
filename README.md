@@ -24,7 +24,7 @@
 | Web wallet | Live spendable/locked balances, transfer history and local signing flow |
 | CLI wallet | Encrypted key files, offline signing, submission and balance queries |
 
-Default networks use fixed difficulty. A separate [timed genesis](docs/timing.md) enables timestamps and a bounded 60-block retarget toward a 60-second target. GPU mining and pools are not implemented. PoS and hybrid voting are outside the current roadmap.
+Default networks use fixed difficulty. A separate [timed genesis](docs/timing.md) enables timestamps and a bounded 60-block retarget toward a 60-second target. An [experimental Windows/NVIDIA GPU worker](docs/cuda-prototype.md) is available for local testing; pools are not implemented. PoS and hybrid voting are outside the current roadmap.
 
 ## Quick start
 
@@ -53,7 +53,7 @@ Ports `3000`, `41021` and `42021` must be free. Ctrl+C stops the stack and prese
 Use `npm run test:coin` for an isolated build/start/mine/stop/restart check.
 
 Use `npm run local:coin -- --external` for the separate reference CPU worker,
-controlled by the same Start/Stop buttons. GPU support remains future work.
+controlled by the same Start/Stop buttons. The experimental GPU worker is started separately; see [CUDA prototype](docs/cuda-prototype.md).
 [Job protocol and checks →](docs/worker-api.md)
 
 ### Website and three legacy local nodes
@@ -133,7 +133,7 @@ These are planned engineering stages, not a release-date commitment.
 1. **Validate timed consensus.** The opt-in implementation is available; expand adversarial clock/retarget simulations and multi-node partition tests before treating it as a public-network policy.
 2. **Worker endurance testing.** Local 4/8-process checks cover capacity, expiry, duplicate submissions and Stop/restart. Four timed workers also cross a full epoch; HTTP tests cover both retarget directions and heavier-branch job invalidation. Longer endurance and multi-node clock tests remain. [Run the checks →](docs/worker-api.md#checks-and-limitations)
 3. **Operator verification.** Exercise restart, pause/resume, recovery and read-only phone access; keep local controls private. CPU measurements reset on restart and are not network hashrate or canonical reward totals.
-4. **GPU proof of concept.** Implement and benchmark a backend against the CPU reference and exact header encoding.
+4. **GPU proof of concept.** A Windows/NVIDIA prototype matches CPU vectors and submitted blocks to isolated nodes. Next: broaden hardware testing, reduce overhead and measure performance.
 5. **Pool testnet.** Add share validation, duplicate/stale work handling, durable accounting and an explicit payout policy.
 6. **Public testnet and release readiness.** Reproducible deployment, operational monitoring, network hardening, recovery drills, sustained fuzzing and independent review before a fresh mainnet genesis.
 

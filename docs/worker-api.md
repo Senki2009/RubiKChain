@@ -1,8 +1,9 @@
-# External CPU worker (experimental v1)
+# External worker protocol (experimental v1)
 
 The node owns the candidate block, transactions, target and configured reward
 address. A worker receives exact header bytes and may submit only a nonce. This
-is a local job protocol, not GPU support, Stratum or a mining pool.
+is a local job protocol, not Stratum or a mining pool. An optional
+[Windows/NVIDIA CUDA prototype](cuda-prototype.md) uses the same protocol.
 
 ## Start the complete local stack
 
@@ -124,4 +125,5 @@ checks target/work arithmetic, locked issuance and restoration after restart.
 Rust HTTP scenarios additionally cover both retarget directions, heavier-branch
 job invalidation and waiting for a parent timestamp ahead of the local clock.
 There is no remote-worker authentication, worker identity/accounting, share
-difficulty, pool payout mechanism or GPU backend.
+difficulty or pool payout mechanism. GPU support is experimental and separate
+from the default launcher; see its specific hardware and validation limits.

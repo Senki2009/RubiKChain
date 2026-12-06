@@ -320,3 +320,12 @@ work 1088; all four workers contributed accepted blocks. This is one local
 correctness run, not evidence of network-wide clock safety or GPU performance.
 Partition, adversarial clock/retarget simulations, longer endurance and independent
 review are still required before a public-network policy is selected.
+
+## Experimental CUDA prototype
+
+On Windows with an RTX 3050, `node scripts/check-cuda-hash.mjs` compared every
+GPU digest from two 65,536-nonce batches and boundary/vector cases with CPU
+SHA-256. `node scripts/check-cuda-worker.mjs` verified Stop during GPU work and
+the node's acceptance and locked reward for both header formats. Build commands,
+hardware assumptions and limitations are in [CUDA prototype](cuda-prototype.md).
+These hardware checks are local and are not part of hosted CI.

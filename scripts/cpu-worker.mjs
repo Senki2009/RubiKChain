@@ -47,7 +47,7 @@ export async function search(job, isCurrent = async () => true, signal) {
   return { attempts, exhausted: true };
 }
 
-export async function runWorker({ origin, token, once = false, signal }) {
+export async function runWorker({ origin, token, once = false, signal, searchJob = search }) {
   const url = new URL(origin);
   if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
       || url.username || url.password || url.pathname !== '/' || url.search || url.hash
@@ -72,7 +72,7 @@ export async function runWorker({ origin, token, once = false, signal }) {
     let lastCheck = 0;
     const started = performance.now();
     try {
-      const result = await search(job, async () => {
+      const result = await searchJob(job, async () => {
         if (performance.now() - lastCheck < 250) return true;
         lastCheck = performance.now();
         return Boolean(await request(`/v1/mining/jobs/${job.job_id}`));
