@@ -4,7 +4,7 @@ use futures::StreamExt;
 use libp2p::{
     connection_limits, mdns, noise,
     request_response::{self, ProtocolSupport},
-    swarm::{behaviour::toggle::Toggle, NetworkBehaviour, SwarmEvent},
+    swarm::{behaviour::toggle::Toggle, dial_opts::DialOpts, NetworkBehaviour, SwarmEvent},
     tcp, yamux, Multiaddr, PeerId, StreamProtocol, Swarm, SwarmBuilder,
 };
 use rubik_core::{Block, Genesis, Hash, Transaction};
@@ -218,7 +218,7 @@ impl Network {
                         .as_ref()
                         .is_some_and(|a| same_address(a, address))
                 }) {
-                    let _ = self.swarm.dial(address.clone());
+                    let _ = self.swarm.dial(outbound_dial(address.clone()));
                 }
             }
         }
@@ -291,9 +291,9 @@ impl Network {
                         break;
                     }
                     if !self.bans.contains_key(&id) && !self.swarm.is_connected(&id) {
-                        let _ = self
-                            .swarm
-                            .dial(address.with(libp2p::multiaddr::Protocol::P2p(id)));
+                        let _ = self.swarm.dial(outbound_dial(
+                            address.with(libp2p::multiaddr::Protocol::P2p(id)),
+                        ));
                     }
                 }
             }
@@ -381,6 +381,16 @@ impl Network {
             _ => {}
         }
     }
+}
+
+fn outbound_dial(address: Multiaddr) -> DialOpts {
+    // Reusing the listening port can make reconnects fail with AddrInUse on
+    // Windows while the previous TCP tuple is still reserved. This node does not
+    // implement hole punching; use a fresh ephemeral port for outbound sockets.
+    DialOpts::unknown_peer_id()
+        .address(address)
+        .allocate_new_port()
+        .build()
 }
 
 fn same_address(a: &Multiaddr, b: &Multiaddr) -> bool {

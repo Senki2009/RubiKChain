@@ -22,6 +22,13 @@ Live node admission rejects a block if `timestamp > local_unix_time + 120 second
 (saturating addition). This applies to HTTP/actor imports and P2P through the shared
 acceptance path. Future rejection does not persist the block; a later resubmission
 can succeed. It can cause a peer response to be rejected under existing peer policy.
+For a P2P batch, preceding valid blocks remain stored when a future block is
+rejected. The existing temporary peer ban delays automatic bootstrap retries;
+recovery is not immediate at the admission cutoff. A live loopback regression
+checks eventual catch-up across a retarget after the timestamps become admissible.
+Outbound bootstrap and mDNS connections use fresh ephemeral TCP ports. Reusing
+the listening port prevented prompt reconnects on Windows with `AddrInUse` after
+a future-response rejection; the regression exercises this recovery directly.
 Operators need reasonably synchronized clocks. This is an admission rule, not a
 wall-clock dependency of historical validation: storage replay and core validation
 use only branch history, so restarting with a changed clock does not rewrite it.

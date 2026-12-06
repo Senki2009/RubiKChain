@@ -52,6 +52,9 @@ prefix at height 119, crosses the next retarget with live isolated miners and
 reconnects them while enabled. It independently checks targets/work, competing
 spends and actor restart. Live forks with different retarget directions, clock
 skew and sustained partitions remain outstanding.
+Future-timestamp coverage now also checks live P2P rejection, retention of the
+admissible prefix and automatic catch-up across a retarget once time permits.
+The source history is prepared; independent clock manipulation is not simulated.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.

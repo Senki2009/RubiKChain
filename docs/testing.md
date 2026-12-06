@@ -323,6 +323,36 @@ These are local results; they do not establish the outcome of remote CI.
 
 ## Timed workers and retarget boundaries
 
+The live TCP/Noise test
+`future_peer_blocks_wait_for_admission_then_sync_across_retarget` serves a prepared
+61-block timed RubikCoin history from a peer. Blocks through 59 are in the past;
+block 60 is 135 seconds ahead at setup, and block 61 follows one second later.
+The observer must reject the response at the future block while keeping the valid
+prefix, its old target, accumulated work and reward commitment. It must not advance
+before the local `now + 120` cutoff. After time advances, ordinary bootstrap/sync
+retries must fetch both remaining blocks without restarting either actor.
+
+The test checks the fractional target from an elapsed epoch of 3735 seconds,
+old-target work for block 60, new-target work for block 61, locked issuance and
+replay/restart of both nodes. Rejection currently triggers the normal temporary
+peer ban, so recovery can lag the admission cutoff. The fixture bypasses live
+admission only when constructing the source database; no OS clock is changed.
+This tests a peer reporting future timestamps, not two independently controlled
+system clocks or backward/forward clock jumps. Exact `+120`/`+121` boundary
+semantics are additionally covered by deterministic core tests.
+
+This scenario initially failed on Windows: after disconnecting the future peer,
+repeated dials failed with OS error 10048 (`AddrInUse`) because they reused the
+listening port. Bootstrap and mDNS dials now request a fresh ephemeral port. The
+listener and protocol admission rules are unchanged; no NAT hole punching is
+implemented or claimed.
+
+On 2026-12-06, the repaired future-peer scenario passed on Windows in 32.08
+seconds. The full `cargo test --locked -p rubik-node` run passed all 46 tests,
+including 11 network scenarios (65.42 seconds) and the three-process check.
+Workspace/all-target Clippy with warnings denied, formatting and diff checks
+passed. These are local results, not remote CI results.
+
 `timed_partition_crosses_retarget_and_recovers_during_live_mining` reuses the TCP
 gate with timed RubikCoin. A prepared common prefix through height 119 provides
 matured funds and the first retarget; it is synchronized over P2P before the link

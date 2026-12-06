@@ -576,6 +576,145 @@ async fn timed_rubikcoin_sync_prefers_shorter_heavier_branch_and_replays_target(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn future_peer_blocks_wait_for_admission_then_sync_across_retarget() {
+    let _scenario = NETWORK_SCENARIO.lock().await;
+    use rubik_core::{
+        monetary::{MonetaryPolicy, INITIAL_SUBSIDY},
+        timing::TimingConfig,
+    };
+    fn now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let base_time = now();
+    let future_time = base_time + 135;
+    let mut source_cfg = config(dir.path(), "future_source", vec![]);
+    source_cfg.genesis.allocations.clear();
+    source_cfg.genesis.monetary_policy = Some(MonetaryPolicy::RubikCoinV1);
+    source_cfg.genesis.timing = Some(TimingConfig {
+        genesis_time: base_time - 3600,
+    });
+    let mut observer_cfg = source_cfg.clone();
+    observer_cfg.database = dir
+        .path()
+        .join("future_observer.redb")
+        .to_string_lossy()
+        .into_owned();
+    let expected;
+    let admissible;
+    {
+        // Replay validates protocol history without a wall-clock gate. This fixture
+        // represents a peer ahead of the observer; it does not change the host clock.
+        let mut store =
+            rubik_storage::ChainStore::open(&source_cfg.database, &source_cfg.genesis).unwrap();
+        for height in 1..=61 {
+            let timestamp = if height < 60 {
+                base_time - 3600 + height * 60
+            } else {
+                future_time + height - 60
+            };
+            let mut block =
+                Block::candidate_at(store.ledger(), [51; 32], vec![], Some(timestamp)).unwrap();
+            block.mine(100_000).unwrap();
+            store.append(&block).unwrap();
+        }
+        let prefix = store.block(59).unwrap().unwrap();
+        admissible = store.state_at(&prefix.id()).unwrap().clone();
+        expected = store.ledger().clone();
+    }
+    let (source, source_task) = start(source_cfg.clone()).unwrap();
+    observer_cfg.network.as_mut().unwrap().bootstrap = vec![address(&source).await];
+    let (observer, observer_task) = start(observer_cfg.clone()).unwrap();
+    timeout(Duration::from_secs(10), async {
+        loop {
+            let status = observer.status().await.unwrap();
+            if status.rejected_messages > 0 {
+                assert_eq!(status.tip, admissible.tip);
+                assert_eq!(status.height, 59);
+                assert_eq!(status.chainwork, 59 * 16);
+                assert_eq!(status.next_work, 16);
+                assert_eq!(status.next_target, admissible.target().unwrap());
+                assert_eq!(status.state_root, admissible.state_root());
+                break;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("observer did not reject the future peer batch");
+    // Fail if setup was too slow: acceptance after the cutoff would not exercise
+    // future rejection. Check after each status read to avoid a boundary race.
+    assert!(
+        now() + 120 < future_time,
+        "fixture missed the future admission window"
+    );
+    timeout(Duration::from_secs(20), async {
+        loop {
+            let status = observer.status().await.unwrap();
+            if now() + 120 >= future_time {
+                break;
+            }
+            assert_eq!(
+                status.tip, admissible.tip,
+                "future block accepted before its cutoff"
+            );
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("wall clock did not reach the admission cutoff");
+    // A rejected response temporarily disconnects/bans the peer. Bootstrap retries
+    // must eventually recover without restarting either actor or resubmitting blocks.
+    timeout(Duration::from_secs(50), async {
+        while observer.status().await.unwrap().tip != expected.tip {
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("observer failed to retry the now-admissible peer history");
+    let final_status = observer.status().await.unwrap();
+    let quantum = ((1u128 << 60) * 3735 / 3600) as u64;
+    let mut target = [255; 32];
+    target[..8].copy_from_slice(&(quantum - 1).to_be_bytes());
+    assert_eq!(final_status.height, 61);
+    assert_eq!(
+        final_status.chainwork,
+        60 * 16 + (1u128 << 64) / u128::from(quantum)
+    );
+    assert_eq!(final_status.next_target, target);
+    assert_eq!(final_status.last_timestamp, Some(future_time + 1));
+    assert_eq!(final_status.state_root, expected.state_root());
+    assert_eq!(final_status.peers, 1);
+    for handle in [&source, &observer] {
+        handle.shutdown().await.unwrap();
+    }
+    source_task.await.unwrap().unwrap();
+    observer_task.await.unwrap().unwrap();
+    drop((source, observer));
+    for mut cfg in [source_cfg, observer_cfg] {
+        {
+            let store = rubik_storage::ChainStore::open(&cfg.database, &cfg.genesis).unwrap();
+            assert_eq!(store.ledger(), &expected);
+            let rewards = store.ledger().rewards.as_ref().unwrap();
+            assert_eq!(rewards.minted, 61 * INITIAL_SUBSIDY);
+            assert_eq!(rewards.locked_balance(&[51; 32]), rewards.minted);
+        }
+        cfg.network = None;
+        let (restarted, task) = start(cfg).unwrap();
+        let status = restarted.status().await.unwrap();
+        assert_eq!(status.tip, expected.tip);
+        assert_eq!(status.chainwork, final_status.chainwork);
+        assert_eq!(status.next_target, target);
+        assert_eq!(status.last_timestamp, Some(future_time + 1));
+        restarted.shutdown().await.unwrap();
+        task.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn incompatible_genesis_is_disconnected_without_importing_history() {
     let _scenario = NETWORK_SCENARIO.lock().await;
     let dir = tempfile::tempdir().unwrap();
