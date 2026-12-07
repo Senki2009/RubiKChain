@@ -141,12 +141,16 @@ Two live actors with independently controlled test clocks additionally exercise
 future-block rejection, bootstrap recovery at the exact admission boundary, and
 P2P reception while mining waits after a local rollback. Database replay/restart
 preserves history even with a clock earlier than genesis. The four-block scenario
-uses real loopback TCP/Noise in one process; it does not combine clock jumps with
-a partition or retarget, and production has no clock override.
+uses real loopback TCP/Noise in one process, and production has no clock override.
+A separate combined scenario partitions two live miners, rolls back their clocks,
+mines competing branches with opposite retarget directions, and reconnects them.
+It checks that cumulative work wins over height, orphan rewards roll back, and
+mining resumes with the winning target. This covers one epoch boundary per fork;
+sustained multi-epoch behavior and separate-machine operation remain unverified.
 
 A capped epoch retarget cannot guarantee stable timing under extreme hashrate
 changes, adversarial timestamp selection or majority control. Strict parent time
 and a local future limit reduce the allowed timestamp space; they are not a proof
-against time-warp attacks. Simulations and multi-node clock-skew/partition testing,
+against time-warp attacks. Sustained simulations and broader clock-skew/partition testing,
 stronger mainnet bounds, independent review and network release policy remain work.
 The testnet policy is not a mainnet consensus recommendation.

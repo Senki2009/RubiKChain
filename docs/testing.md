@@ -323,6 +323,39 @@ These are local results; they do not establish the outcome of remote CI.
 
 ## Timed workers and retarget boundaries
 
+`clock_network_tests::partition_clock_rollbacks_and_opposite_retargets_choose_shorter_heavier_fork`
+combines a real TCP/Noise partition with independent clock rollbacks and opposite
+retarget directions. Only the shared 59-block prefix is prepared. The second node
+receives it with mining paused; both miners remain enabled from that point through
+partition, recovery and reconnection. A TCP gate drops existing streams and new
+dials, then restores ordinary bootstrap synchronization.
+
+Both clocks first roll back below the common parent. After recovery, live block
+60 closes one epoch at 3599 seconds and the other at 3601 seconds. Independent
+integer arithmetic checks each target and work: the harder branch has height 76
+and work 1216, while the easier branch has height 77 and work 1215. Both clocks
+roll back again before reconnecting, preventing further mining but permitting
+the peer blocks under the existing future bound. The longer branch must lose.
+
+The former losing miner then mines on the winning target at a timestamp earlier
+than its own orphan tip. Both databases must replay to height 77, work 1232 and
+identical reward commitments. Its 18 orphan rewards disappear from canonical
+balances, its new reward remains, and its orphan branch remains stored. Process
+mining counters deliberately still include orphan blocks. Both actors also
+restart with clocks below their canonical parent and wait without hashing.
+
+This is one bounded scenario in one process with two live actors. It exercises
+one retarget per fork, all rewards still locked, and timestamps within the future
+admission limit at reconnection. It does not establish sustained operation over
+multiple epochs, WAN behavior or reward maturity during this combined scenario.
+
+On 2026-12-07, the combined scenario passed locally on Windows in isolation
+(7.15 seconds) and in the full node suite. `cargo test --locked -p rubik-node`
+passed all 52 tests; the existing 11-scenario network suite took 65.48 seconds,
+and the separate three-process check took 10.51 seconds. Workspace/all-target
+Clippy with warnings denied, formatting and diff checks passed. These are local
+results, not a remote CI or public-network deployment report.
+
 `clock_network_tests::independent_clock_jumps_recover_live_peers_without_restart`
 runs two node actors over real loopback TCP/Noise with separate, externally
 steered test clocks. Both start from genesis; the source mines at time 2000 while

@@ -50,8 +50,7 @@ checks competing spends, automatic reconnection during mining, convergence,
 orphan rollback and database replay. A timed variant starts from a prepared common
 prefix at height 119, crosses the next retarget with live isolated miners and
 reconnects them while enabled. It independently checks targets/work, competing
-spends and actor restart. Live forks with different retarget directions and
-sustained partitions remain outstanding.
+spends and actor restart. Sustained partitions remain outstanding.
 Future-timestamp coverage now also checks live P2P rejection, retention of the
 admissible prefix and automatic catch-up across a retarget once time permits.
 The source history is prepared; independent clock manipulation is not simulated.
@@ -62,10 +61,14 @@ test now independently steps both clocks: future rejection, automatic catch-up a
 the exact admission boundary, mining waits and P2P reception during rollback,
 recovery, reward equality and replay/restart. Mining pauses during initial catch-up
 to avoid an unrelated fork; subsequent rollback phases keep both miners enabled.
-Combining independent clock jumps with live partitions and retargets, plus
-sustained skew, remains outstanding.
+Another live scenario now combines independent clock rollbacks, a TCP partition
+and opposite retarget directions. A height-76 branch with work 1216 defeats a
+height-77 branch with work 1215 after reconnection while both miners stay enabled.
+It checks target replacement, orphan reward rollback, resumed mining and replay.
+Sustained skew, multiple epochs and operation across separate machines remain
+outstanding.
 A separate CUDA prototype has been compared with CPU vectors and tested against
-isolated nodes. Longer endurance and multi-node clock/partition simulations remain
+isolated nodes. Longer endurance and broader multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.
 
 ## GPU and pools
