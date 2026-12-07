@@ -133,7 +133,7 @@ The live check requires a built Rust node (`cargo build --locked -p rubik-node` 
 These are planned engineering stages, not a release-date commitment.
 
 1. **Validate timed consensus.** The opt-in implementation is available; expand adversarial clock/retarget simulations and multi-node partition tests before treating it as a public-network policy.
-2. **Worker endurance testing.** Local 4/8-process checks cover capacity, expiry, duplicate submissions and Stop/restart. Four timed workers also cross a full epoch; HTTP tests cover both retarget directions and heavier-branch job invalidation. Longer endurance and multi-node clock tests remain. [Run the checks →](docs/worker-api.md#checks-and-limitations)
+2. **Worker endurance testing.** Local 4/8-process checks cover capacity, expiry, duplicate submissions and Stop/restart. Four timed workers also cross a full epoch; HTTP tests cover both retarget directions and heavier-branch job invalidation. A bounded two-node TCP/Noise test now covers independent clock jumps, catch-up and replay. Longer endurance and combined clock/partition/retarget tests remain. [Run the checks →](docs/worker-api.md#checks-and-limitations)
 3. **Operator verification.** Exercise restart, pause/resume, recovery and read-only phone access; keep local controls private. CPU measurements reset on restart and are not network hashrate or canonical reward totals.
 4. **GPU proof of concept.** A Windows/NVIDIA prototype matches CPU vectors and submitted blocks to isolated nodes. Next: broaden hardware testing, reduce overhead and measure performance.
 5. **Pool testnet.** Add share validation, duplicate/stale work handling, durable accounting and an explicit payout policy.

@@ -323,6 +323,34 @@ These are local results; they do not establish the outcome of remote CI.
 
 ## Timed workers and retarget boundaries
 
+`clock_network_tests::independent_clock_jumps_recover_live_peers_without_restart`
+runs two node actors over real loopback TCP/Noise with separate, externally
+steered test clocks. Both start from genesis; the source mines at time 2000 while
+the observer at 1000 rejects the block without storing it or hashing. The observer
+then advances to 1880 and catches up at the exact `+120` boundary through normal
+bootstrap retries after the temporary peer ban. Its mining is paused during this
+first catch-up to avoid creating a competing branch while disconnected.
+
+After catch-up, both miners stay enabled. Each mines two blocks in total; each
+also rolls back below its parent timestamp, waits without hashing, and still
+receives the other's admissible block at `+120`. Recovery needs no restart,
+explicit import or manual dial. Checks compare tips, state roots, work and mining
+counters against an independently constructed expected ledger. Both persisted
+databases replay with identical locked rewards, and both actors restart at a
+clock earlier than genesis without changing history or hashing.
+
+Only unit-test builds contain the shared clock override. Production still reads
+system time and exposes no clock setting. This is a bounded four-block scenario
+inside one process, not separate machines, sustained skew, a retarget or a
+partition combined with clock jumps. Peer bans use real monotonic time, so the
+scenario normally takes over 30 seconds.
+
+On 2026-12-07, the new scenario passed on Windows in isolation (35.13 seconds)
+and in the full node suite (34.38 seconds). `cargo test --locked -p rubik-node`
+passed all 51 tests, including 11 network scenarios and the three-process test.
+Workspace/all-target Clippy with warnings denied, formatting and diff checks
+also passed locally. This does not report remote CI results.
+
 Four deterministic node unit tests in `clock_tests` use per-node scripted
 wall-clock readings. The override is compiled only for unit tests, with no global
 clock state, environment setting or production API. They cover forward/backward

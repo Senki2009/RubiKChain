@@ -12,6 +12,8 @@ type Reply<T> = oneshot::Sender<Result<T, String>>;
 pub mod api;
 mod clock;
 #[cfg(test)]
+mod clock_network_tests;
+#[cfg(test)]
 mod clock_tests;
 mod identity;
 mod mining_jobs;
@@ -274,7 +276,14 @@ impl Node {
     }
 }
 
-pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, String>>), String> {
+pub fn start(config: Config) -> Result<(Handle, JoinHandle<Result<Status, String>>), String> {
+    start_with_clock(config, clock::Clock::default())
+}
+
+fn start_with_clock(
+    mut config: Config,
+    clock: clock::Clock,
+) -> Result<(Handle, JoinHandle<Result<Status, String>>), String> {
     config.validate()?;
     if let Some(path) = config
         .network
@@ -292,7 +301,7 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
     }
     let store = ChainStore::open(&config.database, &config.genesis).map_err(|e| e.to_string())?;
     let mut node = Node {
-        clock: clock::Clock::default(),
+        clock,
         jobs: mining_jobs::Jobs::default(),
         metrics: mining_metrics::MiningMetrics::new(
             config.mining && config.mining_backend == MiningBackend::Cpu,
