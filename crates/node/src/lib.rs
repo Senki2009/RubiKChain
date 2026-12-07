@@ -10,6 +10,9 @@ use tokio::{
 
 type Reply<T> = oneshot::Sender<Result<T, String>>;
 pub mod api;
+mod clock;
+#[cfg(test)]
+mod clock_tests;
 mod identity;
 mod mining_jobs;
 mod mining_metrics;
@@ -141,6 +144,7 @@ impl Handle {
 }
 
 struct Node {
+    clock: clock::Clock,
     jobs: mining_jobs::Jobs,
     metrics: mining_metrics::MiningMetrics,
     store: ChainStore,
@@ -175,8 +179,16 @@ impl Node {
         }
     }
     fn accept(&mut self, block: &Block) -> Result<Hash, String> {
+        let now = if block.header.timestamp.is_some() {
+            self.clock.now()?
+        } else {
+            0
+        };
+        self.accept_at(block, now)
+    }
+    fn accept_at(&mut self, block: &Block, now: u64) -> Result<Hash, String> {
         if block.header.timestamp.is_some() {
-            rubik_core::timing::check_future(block.header.timestamp, unix_time()?)
+            rubik_core::timing::check_future(block.header.timestamp, now)
                 .map_err(|e| e.to_string())?;
         }
         let mut old = self.store.ledger().tip;
@@ -209,7 +221,7 @@ impl Node {
     }
     fn mine_tick(&mut self, config: &Config) -> Result<bool, String> {
         let timestamp = if let Some(timing) = &self.store.ledger().timing {
-            let now = unix_time()?;
+            let now = self.clock.now()?;
             if now <= timing.last_time {
                 return Ok(false);
             }
@@ -236,7 +248,18 @@ impl Node {
         match result {
             Ok(()) => {
                 let block = self.candidate.take().ok_or("missing solved block")?;
-                self.accept(&block)?;
+                let now = if block.header.timestamp.is_some() {
+                    self.clock.now()?
+                } else {
+                    0
+                };
+                // A clock rollback during hashing can make our own solution too
+                // far ahead. Discard it and retry on a later tick, without stopping
+                // the actor. Validate against this same admission-time reading.
+                if rubik_core::timing::check_future(block.header.timestamp, now).is_err() {
+                    return Ok(false);
+                }
+                self.accept_at(&block, now)?;
                 self.metrics.blocks_found += 1;
                 Ok(true)
             }
@@ -249,13 +272,6 @@ impl Node {
             Err(error) => Err(error.to_string()),
         }
     }
-}
-
-fn unix_time() -> Result<u64, String> {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .map_err(|_| "system clock precedes Unix epoch".into())
 }
 
 pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, String>>), String> {
@@ -276,6 +292,7 @@ pub fn start(mut config: Config) -> Result<(Handle, JoinHandle<Result<Status, St
     }
     let store = ChainStore::open(&config.database, &config.genesis).map_err(|e| e.to_string())?;
     let mut node = Node {
+        clock: clock::Clock::default(),
         jobs: mining_jobs::Jobs::default(),
         metrics: mining_metrics::MiningMetrics::new(
             config.mining && config.mining_backend == MiningBackend::Cpu,
@@ -428,6 +445,7 @@ mod tests {
         let mut other = Block::candidate(store.ledger(), [2; 32], vec![]).unwrap();
         other.mine(100_000).unwrap();
         let mut node = Node {
+            clock: clock::Clock::default(),
             jobs: mining_jobs::Jobs::default(),
             metrics: mining_metrics::MiningMetrics::new(false),
             store,
@@ -456,6 +474,7 @@ mod tests {
         expected.mine(100_000).unwrap();
         let count = expected.header.nonce as u128 + 1;
         let mut node = Node {
+            clock: clock::Clock::default(),
             jobs: mining_jobs::Jobs::default(),
             store,
             pool: Mempool::new(10, 10000),

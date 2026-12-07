@@ -55,6 +55,10 @@ skew and sustained partitions remain outstanding.
 Future-timestamp coverage now also checks live P2P rejection, retention of the
 admissible prefix and automatic catch-up across a retarget once time permits.
 The source history is prepared; independent clock manipulation is not simulated.
+Per-node unit-test clocks additionally cover forward/backward jumps, CPU candidate
+reset and retry, worker timestamp rechecks and monotonic lease expiry. A rollback
+during successful CPU hashing no longer stops the node. Live P2P simulations with
+independently changing node clocks remain outstanding.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.

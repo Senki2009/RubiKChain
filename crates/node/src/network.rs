@@ -569,6 +569,7 @@ mod tests {
             rubik_storage::ChainStore::open(dir.path().join("node.redb"), &genesis).unwrap();
         let root = store.ledger().tip;
         let mut node = Node {
+            clock: crate::clock::Clock::default(),
             jobs: crate::mining_jobs::Jobs::default(),
             metrics: crate::mining_metrics::MiningMetrics::new(false),
             store,

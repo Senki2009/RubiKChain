@@ -323,6 +323,26 @@ These are local results; they do not establish the outcome of remote CI.
 
 ## Timed workers and retarget boundaries
 
+Four deterministic node unit tests in `clock_tests` use per-node scripted
+wall-clock readings. The override is compiled only for unit tests, with no global
+clock state, environment setting or production API. They cover forward/backward
+candidate timestamps and nonce reset, waiting without hashing when time is at or
+behind the parent, exact future-admission boundaries, retry and persisted history.
+
+The tests reproduced two issues: a rollback between CPU search and admission
+propagated a fatal mining error, and an external job check still reported work as
+valid even though its proof would fail the current future-time limit. The CPU now
+discards such a solution without incrementing found blocks; job checks return a
+conflict. Tests also verify recovery, accepted counters, cancellation and monotonic
+lease expiry independent of wall-clock jumps. No OS time is changed. These are
+node-method tests, not a simulation of independent clocks across live P2P nodes.
+
+On 2026-12-07, all four scripted-clock tests passed after reproducing and fixing
+the two failures above. The full node suite passed 50 tests, including all 11
+network scenarios (65.70 seconds) and the three-process check (10.52 seconds).
+Workspace/all-target Clippy with warnings denied, formatting and diff checks
+passed locally on Windows. Remote CI results are not implied.
+
 The live TCP/Noise test
 `future_peer_blocks_wait_for_admission_then_sync_across_retarget` serves a prepared
 61-block timed RubikCoin history from a peer. Blocks through 59 are in the past;

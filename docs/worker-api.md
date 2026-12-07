@@ -77,7 +77,8 @@ No website or phone proxy exposes these routes.
 Unknown body fields are rejected. Statuses: 401 missing/wrong capability; 403
 disabled capability or denied Origin; 400 malformed nonce, out-of-range nonce or
 invalid PoW; 422 invalid JSON shape; 409 unavailable external mode, paused mining,
-unknown/expired/cancelled/consumed job, stale parent or a timed-chain clock wait;
+unknown/expired/cancelled/consumed job, stale parent, a timed-chain clock wait or a
+job timestamp now more than 120 seconds ahead after a clock rollback;
 429 occupied job slots or request limits; 503 actor unavailable. A timeout or
 connection loss during submission has an unknown outcome: inspect the computed
 block ID instead of assuming rejection. The reference client exits on transport
@@ -124,6 +125,14 @@ The four shared leases have no per-client fairness guarantee; more workers do
 not imply equal accepted-block counts or proportional rewards.
 
 ## Checks and limitations
+
+Timed job checks revalidate the future-time bound against the current wall clock.
+A rollback can temporarily make a previously issued job unacceptable; it does not
+extend its original monotonic lease. The same proof can become admissible again
+only while that lease is still valid. Cancellation remains possible during the
+clock wait. Local workers treat a failed check as a reason to stop that work and
+request a fresh job; no automatic resubmission of an ambiguous solution is added.
+
 
 ```sh
 cargo test --locked -p rubik-node

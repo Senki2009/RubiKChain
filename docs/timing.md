@@ -36,7 +36,18 @@ use only branch history, so restarting with a changed clock does not rewrite it.
 The local miner waits when the wall clock has not advanced past the parent. It
 refreshes the candidate timestamp and resets nonce as the clock advances; mining
 and networking retain their existing bounded scheduling. No fake time is generated
-to mine more than one local block per second.
+to mine more than one local block per second. A candidate's nonce also resets when
+its timestamp moves backward but remains after the parent. If the clock rolls back
+during a successful hash search and the solved block is now more than 120 seconds
+ahead, the CPU miner discards that solution and retries on a later tick instead of
+terminating the node. Actual hash attempts remain counted; no block-found count or
+reward is added for the discarded solution.
+
+External job checks and submission both enforce the current future-time limit.
+An unexpired job can temporarily return 409 after a clock rollback; cancellation
+still works. Its original monotonic deadline remains unchanged even if wall time
+jumps forward or backward. These cases are covered by per-node scripted clocks
+in unit tests only; production configuration and APIs cannot override the clock.
 
 ## Target and work
 

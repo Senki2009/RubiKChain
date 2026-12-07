@@ -119,8 +119,10 @@ impl Node {
             }
             let timestamp = match &self.store.ledger().timing {
                 Some(timing) => {
-                    let time =
-                        crate::unix_time().map_err(|_| WorkError::Conflict("clock unavailable"))?;
+                    let time = self
+                        .clock
+                        .now()
+                        .map_err(|_| WorkError::Conflict("clock unavailable"))?;
                     if time <= timing.last_time {
                         return Err(WorkError::Conflict("waiting for next timestamp"));
                     }
@@ -145,7 +147,17 @@ impl Node {
             return Err(WorkError::Conflict("stale parent"));
         }
         match work {
-            Work::Check(_) => Ok(job.describe(id, now)),
+            Work::Check(_) => {
+                if job.block.header.timestamp.is_some() {
+                    let time = self
+                        .clock
+                        .now()
+                        .map_err(|_| WorkError::Conflict("clock unavailable"))?;
+                    rubik_core::timing::check_future(job.block.header.timestamp, time)
+                        .map_err(|_| WorkError::Conflict("job timestamp too far in future"))?;
+                }
+                Ok(job.describe(id, now))
+            }
             Work::Cancel(_) => {
                 self.jobs.jobs.remove(&id);
                 Ok(json!({"cancelled": true}))
