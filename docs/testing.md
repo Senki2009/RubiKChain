@@ -97,6 +97,21 @@ Public/adversarial network testing, sustained partition/churn and load campaigns
 Browser/explorer flows, HTTP load testing, Docker deployment, sustained fuzz campaigns, crash/power-loss
 fault injection and benchmarks remain outstanding.
 
+## Bounded multi-epoch process check
+
+`node scripts/check-network-soak.mjs` runs a separate real-clock, three-process
+scenario, defaulting to three epochs. It checks exact header hashes/PoW, targets,
+work, reward maturity, late join, a missing observer, source restart and reopening
+all databases. It writes checkpoint/recovery data and sampled memory/database
+sizes to an ignored JSON report. See [instructions and limits](network-soak.md).
+The optional `Network soak` workflow provides manual Windows/Linux runs and
+report artifacts; it does not add several minutes to each normal push.
+On 2026-12-08 the default local Windows run passed in 191.777 seconds, reaching
+height 183 through three epochs and restoring identical heads/rewards on all
+three databases. All 20 JavaScript tests and the locked node build passed.
+See the [observed baseline](network-soak.md#observed-baseline--2026-12-08) for
+work, rewards, resource samples and the limits of these measurements.
+
 
 ## P2P verification - 2026-10-31
 

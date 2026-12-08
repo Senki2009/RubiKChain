@@ -65,8 +65,13 @@ Another live scenario now combines independent clock rollbacks, a TCP partition
 and opposite retarget directions. A height-76 branch with work 1216 defeats a
 height-77 branch with work 1215 after reconnection while both miners stay enabled.
 It checks target replacement, orphan reward rollback, resumed mining and replay.
-Sustained skew, multiple epochs and operation across separate machines remain
-outstanding.
+Sustained skew, combined faults across multiple epochs and operation across
+separate machines remain outstanding.
+A separate [bounded multi-epoch check](network-soak.md) runs three OS processes
+with real timestamps, a late joiner, an observer missing an epoch, source restart
+and final replay of all databases. It independently checks header hashes, targets,
+work and reward maturity and records sampled memory and database sizes. The
+default three-epoch run is a short baseline, not multi-hour endurance validation.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and broader multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.

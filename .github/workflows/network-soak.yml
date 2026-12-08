@@ -1,0 +1,37 @@
+name: Network soak
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Number of timed epochs
+        type: choice
+        default: '3'
+        options: ['2', '3', '4', '5', '6']
+permissions:
+  contents: read
+jobs:
+  soak:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked -p rubik-node
+      - run: node --test scripts/tests/*.test.mjs
+      - run: node scripts/check-network-soak.mjs --epochs "$SOAK_EPOCHS"
+        shell: bash
+        env:
+          SOAK_EPOCHS: ${{ inputs.epochs }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: network-soak-${{ matrix.os }}
+          path: target/network-soak-*/report.json
+          if-no-files-found: warn
