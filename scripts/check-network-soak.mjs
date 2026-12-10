@@ -10,12 +10,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { root, trackedProcess, request } from './lib/worker-fixture.mjs';
 import { withoutMiningToken } from './lib/worker-env.mjs';
 import { auditChain } from './lib/timed-audit.mjs';
+import { testKey, signTransfer, transactionId, TransferAudit } from './lib/transfer-audit.mjs';
 
 const args = process.argv.slice(2);
+const transfers = args.includes('--transfers');
+if (transfers) args.splice(args.indexOf('--transfers'),1);
 if (args.length && (args.length !== 2 || args[0] !== '--epochs' || !/^[2-6]$/.test(args[1]))) {
-  throw Error('Usage: node scripts/check-network-soak.mjs [--epochs 2..6] (default: 3)');
+  throw Error('Usage: node scripts/check-network-soak.mjs [--transfers] [--epochs 2..6]');
 }
-const epochs = args.length ? Number(args[1]) : 3;
+const epochs = args.length ? Number(args[1]) : transfers ? 4 : 3;
+assert.ok(!transfers || epochs >= 4, 'Transfers need at least four epochs to check fee maturity');
+const senderKey = testKey(81), peerKey = testKey(82), recipientKey = testKey(83);
 const binary = resolve(root, `target/debug/rubik-node${process.platform === 'win32' ? '.exe' : ''}`);
 const offlineEnv = withoutMiningToken();
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -24,15 +29,16 @@ mkdirSync(resolve(root, 'target'), {recursive:true});
 const directory = mkdtempSync(resolve(root, 'target/network-soak-'));
 const reportFile = resolve(directory, 'report.json');
 const spec = {chain_id:'96', difficulty_bits:4, monetary_policy:'rubik_coin_v1', allocations:[],
-  miner:'04'.repeat(32), mining:false, mining_backend:'cpu', listen:'/ip4/127.0.0.1/tcp/0',
+  miner:transfers ? senderKey.address : '04'.repeat(32), mining:false, mining_backend:'cpu', listen:'/ip4/127.0.0.1/tcp/0',
   bootstrap:[], api_listen:'127.0.0.1:0', timing:{genesis_time:Math.floor(Date.now()/1000)-1}};
 const report = {version:1, status:'running', started_at:new Date().toISOString(),
-  epochs, spec, platform:process.platform, arch:process.arch, node_version:process.version,
+  epochs, mode:transfers ? 'transfers' : 'empty', spec, platform:process.platform, arch:process.arch, node_version:process.version,
   binary_sha256:binaryHash, harness_sha256:sha(resolve(root,'scripts/check-network-soak.mjs')),
   audit_sha256:sha(resolve(root,'scripts/lib/timed-audit.mjs')),
+  transfer_audit_sha256:sha(resolve(root,'scripts/lib/transfer-audit.mjs')),
   git_revision:execFileSync('git',['rev-parse','HEAD'], {cwd:root,env:offlineEnv,encoding:'utf8',windowsHide:true}).trim(),
   tracked_changes:execFileSync('git',['status','--porcelain','--untracked-files=no'], {cwd:root,env:offlineEnv,encoding:'utf8',windowsHide:true}).trim() !== '',
-  checkpoints:[], recovery:[], resources:[], warnings:[]};
+  checkpoints:[], recovery:[], resources:[], warnings:[], transfers:[]};
 const save = () => writeFileSync(reportFile, JSON.stringify(report, null, 2));
 save();
 for (const signal of ['SIGINT','SIGTERM']) process.once(signal, () => {
@@ -43,9 +49,9 @@ const fields = ['genesis','height','tip','chainwork','state_root','next_target',
 const head = status => Object.fromEntries(fields.map(field => [field,status[field]]));
 let lastSample = -Infinity;
 
-function fixture(name, bootstrap = []) {
+function fixture(name, bootstrap = [], miner = spec.miner) {
   const specFile = resolve(directory, `${name}-spec.json`), data = resolve(directory,name);
-  writeFileSync(specFile, JSON.stringify({...spec, bootstrap}));
+  writeFileSync(specFile, JSON.stringify({...spec, bootstrap, miner}));
   execFileSync(binary, ['init-node',specFile,data], {cwd:root,env:offlineEnv,windowsHide:true,stdio:'pipe',timeout:10000});
   const configFile = resolve(data,'node.json');
   const config = JSON.parse(readFileSync(configFile));
@@ -142,15 +148,62 @@ async function synchronized(source, expected) {
   assert.deepEqual(head(await status(source)), head(expected));
   return {elapsed_ms:Math.round(performance.now()-started), nodes:snapshots};
 }
+async function settled(source) {
+  return waitFor('paused miners converge', async () => {
+    const snapshots = await Promise.all(records.filter(r => r.active).map(status));
+    if (!snapshots.every(s => JSON.stringify(head(s)) === JSON.stringify(head(snapshots[0])))) return false;
+    return status(source);
+  });
+}
 async function checkRewards(expected) {
   for (const record of records.filter(r => r.active)) {
     const monetary = await ok(record,'/v1/monetary');
-    const account = await ok(record,`/v1/accounts/${spec.miner}`);
     assert.equal(monetary.minted, expected.minted);
     assert.equal(monetary.locked, expected.locked);
-    assert.equal(account.balance, expected.balance);
-    assert.equal(account.locked_rewards, expected.locked);
-    assert.equal(account.nonce,'0');
+    const accounts = expected.accounts ?? [{address:spec.miner,balance:expected.balance,locked_rewards:expected.locked,nonce:'0'}];
+    for (const expectedAccount of accounts) {
+      const account = await ok(record,`/v1/accounts/${expectedAccount.address}`);
+      for (const field of ['balance','locked_rewards','nonce']) assert.equal(account[field],expectedAccount[field]);
+    }
+  }
+}
+
+let pendingTransfer;
+async function traffic(source, ingress, current) {
+  if (!transfers) return;
+  if (pendingTransfer) {
+    const response = await request(source.origin,source.token,`/v1/transactions/${pendingTransfer.id}`);
+    assert.ok([200,404,429].includes(response.status));
+    if (response.status !== 200 || response.body.status !== 'confirmed' || BigInt(response.body.confirmations) < 3n) return;
+    pendingTransfer.observed_height = response.body.height;
+    pendingTransfer = null;
+  }
+  const index = report.transfers.length;
+  if (index >= 10 || BigInt(current.height) < 105n + BigInt(index)*3n) return;
+  const account = await ok(source,`/v1/accounts/${senderKey.address}`);
+  if (BigInt(account.nonce) !== BigInt(index)) return; // Wait out any transient reorganization.
+  const value = 100000000n + BigInt(index), fee = 11n + BigInt(index);
+  assert.ok(BigInt(account.balance) >= value+fee,'Expected mature rewards before transfer');
+  const tx = signTransfer(senderKey,spec.chain_id,recipientKey.address,value,fee,account.nonce);
+  const id = transactionId(tx);
+  // Submit once via the other miner; subsequent reads follow the ID, never resend blindly.
+  const response = await request(ingress.origin,ingress.token,'/v1/transactions','POST',tx);
+  assert.equal(response.status,202,JSON.stringify(response.body));
+  assert.equal(response.body.id,id);
+  pendingTransfer = {id,nonce:tx.nonce,amount:tx.amount,fee:tx.fee,submitted_at_height:current.height};
+  report.transfers.push(pendingTransfer); save();
+}
+async function checkTransfers(expected) {
+  assert.equal(report.transfers.length,10,'Not all planned transfers were submitted');
+  assert.deepEqual(expected.transactions.map(tx => tx.id).sort(),report.transfers.map(tx => tx.id).sort());
+  assert.ok(BigInt(expected.matured_fees) > 0n,'No transaction fee matured');
+  for (const miner of [senderKey.address,peerKey.address]) assert.ok(expected.miner_blocks[miner] > 0,'Both miners must contribute');
+  for (const record of records.filter(r => r.active)) {
+    for (const transfer of expected.transactions) {
+      const found = await ok(record,`/v1/transactions/${transfer.id}`);
+      assert.equal(found.status,'confirmed'); assert.equal(found.height,transfer.height);
+      assert.equal(found.transaction.id,transfer.id);
+    }
   }
 }
 
@@ -172,9 +225,11 @@ try {
   for (let epoch = 1; epoch <= epochs; epoch++) {
     const desired = BigInt(epoch * 60 + 2);
     await control(source,true);
+    if (transfers && late) await control(late,true);
     let milestone = 0n;
     await waitFor(`epoch ${epoch}`, async () => {
       const current = await status(source);
+      await traffic(source,late,current);
       await sample();
       if (BigInt(current.height) >= milestone + 15n) {
         milestone = BigInt(current.height);
@@ -183,18 +238,20 @@ try {
       return BigInt(current.height) >= desired;
     }, 180000);
     await control(source,false);
-    const frozen = await status(source);
+    if (transfers && late) await control(late,false);
+    const frozen = await settled(source);
     await delay(1100);
     assert.deepEqual(head(await status(source)),head(frozen), 'Mining changed after Stop');
     const sync = await synchronized(source,frozen);
-    const audit = await auditChain(height => ok(source,`/v1/blocks/${height}`), frozen, spec, initial.genesis);
+    const ledger = transfers ? new TransferAudit(spec.chain_id,[senderKey.address,peerKey.address],new Set(report.transfers.map(tx => tx.id))) : undefined;
+    const audit = await auditChain(height => ok(source,`/v1/blocks/${height}`), frozen, spec, initial.genesis, ledger);
     assert.ok(audit.boundaries.length >= epoch);
     await checkRewards(audit.rewards);
     report.checkpoints.push({epoch, ...sync, audit});
     await sample(true); save();
     if (epoch === 1) {
       await stop(observer); // It misses the next entire epoch while the late node follows.
-      late = fixture('late',[seed]); await start(late);
+      late = fixture('late',[seed],transfers ? peerKey.address : spec.miner); await start(late);
       report.recovery.push({kind:'late_join', ...(await synchronized(source,frozen))});
     }
     if (epoch === 2) {
@@ -214,6 +271,7 @@ try {
   }
   // Reopen every persisted database, including the late joiner, at the final tip.
   const final = await status(source);
+  if (transfers) await checkTransfers(report.checkpoints.at(-1).audit.rewards);
   for (const record of records) await stop(record);
   for (const record of records) {
     await start(record);
@@ -221,6 +279,7 @@ try {
     assert.equal((await ok(record,'/v1/mining')).enabled,false);
   }
   await checkRewards(report.checkpoints.at(-1).audit.rewards);
+  if (transfers) await checkTransfers(report.checkpoints.at(-1).audit.rewards);
   report.recovery.push({kind:'all_databases_reopened', ...(await synchronized(source,final))});
   await sample(true);
   const missing = report.resources.filter(entry => entry.error).length;

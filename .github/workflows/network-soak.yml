@@ -2,10 +2,15 @@ name: Network soak
 on:
   workflow_dispatch:
     inputs:
-      epochs:
-        description: Number of timed epochs
+      mode:
+        description: Empty blocks or two miners with transfers
         type: choice
-        default: '3'
+        default: transfers
+        options: [empty, transfers]
+      epochs:
+        description: Number of timed epochs (transfers requires at least 4)
+        type: choice
+        default: '4'
         options: ['2', '3', '4', '5', '6']
 permissions:
   contents: read
@@ -25,10 +30,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --locked -p rubik-node
       - run: node --test scripts/tests/*.test.mjs
-      - run: node scripts/check-network-soak.mjs --epochs "$SOAK_EPOCHS"
+      - run: |
+          args=(--epochs "$SOAK_EPOCHS")
+          if [[ "$SOAK_MODE" == "transfers" ]]; then args+=(--transfers); fi
+          node scripts/check-network-soak.mjs "${args[@]}"
         shell: bash
         env:
           SOAK_EPOCHS: ${{ inputs.epochs }}
+          SOAK_MODE: ${{ inputs.mode }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

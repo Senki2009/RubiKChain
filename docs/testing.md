@@ -104,6 +104,11 @@ scenario, defaulting to three epochs. It checks exact header hashes/PoW, targets
 work, reward maturity, late join, a missing observer, source restart and reopening
 all databases. It writes checkpoint/recovery data and sampled memory/database
 sizes to an ignored JSON report. See [instructions and limits](network-soak.md).
+With `--transfers`, the default is four epochs: two miners, ten signed payments
+from matured rewards and independent reconstruction of signatures, Merkle roots,
+account state, locked rewards and fee maturity. Transaction lookups and balances
+must agree on every node before and after the final restart. This mode accepts
+`--epochs 4`, `--epochs 5` or `--epochs 6`.
 The optional `Network soak` workflow provides manual Windows/Linux runs and
 report artifacts; it does not add several minutes to each normal push.
 On 2026-12-08 the default local Windows run passed in 191.777 seconds, reaching
@@ -111,6 +116,12 @@ height 183 through three epochs and restoring identical heads/rewards on all
 three databases. All 20 JavaScript tests and the locked node build passed.
 See the [observed baseline](network-soak.md#observed-baseline--2026-12-08) for
 work, rewards, resource samples and the limits of these measurements.
+
+On 2026-12-10 the local Windows transfer run passed in 254.476 seconds, reaching
+height 242 across four epochs. Both miners contributed canonical blocks; all ten
+payments and all 155 atomic fee units survived full replay and restart, with fees
+matured at the final checkpoint. The locked node build and 24 JavaScript tests
+passed. See the [transfer-run results](network-soak.md#observed-transfer-run--2026-12-10).
 
 
 ## P2P verification - 2026-10-31

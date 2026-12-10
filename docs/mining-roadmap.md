@@ -72,6 +72,10 @@ with real timestamps, a late joiner, an observer missing an epoch, source restar
 and final replay of all databases. It independently checks header hashes, targets,
 work and reward maturity and records sampled memory and database sizes. The
 default three-epoch run is a short baseline, not multi-hour endurance validation.
+Its four-epoch `--transfers` mode adds a second miner and ten signed payments from
+matured rewards, independent full-state replay, fee maturity and transaction-index
+checks before and after restart. This is bounded correctness coverage; sustained
+load and deterministic multi-epoch failure injection remain separate work.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and broader multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.

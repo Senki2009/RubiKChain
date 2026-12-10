@@ -24,9 +24,21 @@ The frozen height can exceed the threshold while polling or sampling resources.
 Setup, auditing and reconnection add time. Synchronization has a 45-second bound.
 The script exits nonzero on a failed chain, reward, process or recovery check.
 
+To include two concurrent miners and signed payments:
+
+```sh
+node scripts/check-network-soak.mjs --transfers
+```
+
+Transfer mode defaults to four epochs (at least four minutes) and accepts
+`--epochs 4` through `--epochs 6`. Four epochs allow transaction fees to mature.
+Both modes use disposable databases and publicly known test addresses.
+
 The optional **Network soak** GitHub Actions workflow runs the same procedure on
 Windows and Linux when manually dispatched. It does not run on every push. Its
 artifacts contain only `report.json`, not node keys or configuration directories.
+The workflow defaults to transfer mode with four epochs; its mode and length are
+selectable. Transfer mode rejects lengths below four before starting any nodes.
 
 ## Scenario and assertions
 
@@ -49,9 +61,32 @@ and verifies retarget arithmetic and cumulative work. The boundary block uses
 the old target. The model checks minted supply, locked rewards and the single
 miner's spendable balance, including first maturity at height 101.
 
-This fixture contains no transfers. The model does not independently reconstruct
+The default empty-block fixture contains no transfers. Its model does not independently reconstruct
 the entire state tree; it compares state-root commitments and checks the known
 empty-block reward balances. Rust replay independently validates stored blocks.
+
+### Transfer mode
+
+After the first checkpoint, the late joiner also mines, using a distinct reward
+address. The source spends only matured block rewards, with no genesis allocation.
+Starting at height 105, it signs ten transfers to a third address and submits each
+once to the other miner. It waits for three observed confirmations before sending
+the next nonce. An ambiguous submission fails the run rather than blindly resending.
+Those confirmations are observations, not finality guarantees.
+
+At every paused checkpoint, a separate Ed25519/BigInt model reconstructs the full
+canonical account and locked-reward state from genesis. It validates transaction
+IDs, signatures, Merkle roots, nonces and available funds, then recomputes each
+block's state commitment. It tracks the actual canonical miner for every reward,
+locks fees with the subsidy for 100 blocks, and checks conservation of issuance.
+Every active node's balances, nonces and locked rewards must match that model.
+
+The final checks require all ten transfers in the canonical chain, contributions
+from both miners and matured transaction fees. Every node must resolve the same
+confirmed transaction heights before and after all databases reopen. Concurrent
+mining may create competing blocks, but this check does not force a reorganization
+or measure a deterministic reorganization depth. Dedicated partition tests cover
+forced fork recovery.
 
 ## Report and resources
 
@@ -61,6 +96,8 @@ Its `report.json` is refreshed during the run and contains:
 - Parameters, UTC timestamps, platform, Node.js version, Git revision, tracked
   change indicator, and SHA-256 hashes of the executable, harness and audit code.
 - Checkpoint heads, epoch target transitions, exact work and reward expectations.
+- In transfer mode: submitted IDs/amounts/nonces, canonical transaction heights,
+  per-miner block counts, account balances and total/matured fees in atomic units.
 - Synchronization/recovery durations and final success or failure.
 - Approximately 15-second process-memory samples and database file sizes, plus
   checkpoint samples. Windows uses `WorkingSet64`; Linux uses `/proc/PID/status`
@@ -80,7 +117,7 @@ termination is not a power-loss/disk-corruption simulation.
 
 Reproducibility means repeatable procedure and verifiable inputs, not identical
 block hashes or timings: real timestamps, random identities and scheduling vary.
-The recorded Git revision may precede uncommitted harness changes; use the three
+The recorded Git revision may precede uncommitted harness changes; use the recorded
 content hashes when matching a report to the actual files that ran.
 
 ## Observed baseline — 2026-12-08
@@ -103,11 +140,33 @@ header vector, integer target bounds, reward maturity and tampered chain data.
 The manual GitHub workflow was added but has not been dispatched by this check;
 these results do not claim Linux, remote CI or public-network validation.
 
+## Observed transfer run — 2026-12-10
+
+`node scripts/check-network-soak.mjs --transfers` passed locally on Windows in
+254.476 seconds. Checkpoints reached heights 63, 122, 183 and 242, with cumulative
+work 1152, 5312, 23232 and 89792. The two miners contributed 155 and 87 canonical
+blocks. All ten payments were included at heights 106 through 134, and all 155
+atomic units of fees matured by the final checkpoint.
+
+Final issuance was 2420 test RubikCoin: 1420 spendable across all accounts and
+1000 locked. The recipient held 10.00000045 coins. Full state commitments matched
+the independent model at every block; every node retained the same balances,
+nonces and confirmed transaction lookups after reopening its database.
+
+Late join took 538 ms; source restart plus observer catch-up took 1157 ms.
+Twenty sampling rounds recorded 50 process observations with resident memory
+from 20,119,552 to 25,649,152 bytes. Database allocation stayed at 1,589,248 bytes
+per file in those samples. No resource warnings occurred. The locked Rust node
+build and all 24 JavaScript tests passed, including a mined-but-wrong-state-root
+rejection test. The report is retained locally in the ignored
+`target/network-soak-7u7Oem/report.json`. These results are one bounded local
+run; the updated Windows/Linux workflow was not dispatched.
+
 ## Limits and next work
 
 This does not establish WAN behavior, multiple-host operation, multi-hour
-stability, memory leak freedom, transaction load, hostile peers, partitions,
+stability, memory leak freedom, high transaction load, hostile peers, partitions,
 clock manipulation or GPU performance. The separate deterministic partition and
 clock tests cover their specific failure cases. Next steps are longer monitored
-runs with transfers and multiple miners, repeatable failure injection, resource
+runs with sustained transfers and multiple miners, repeatable failure injection, resource
 budgets based on measurements, and separate-machine deployment checks.

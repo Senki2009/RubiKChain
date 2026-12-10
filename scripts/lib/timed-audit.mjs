@@ -1,4 +1,4 @@
-// Independent BigInt checks for the bounded, empty-block RubikCoin soak fixture.
+// Independent BigInt checks for bounded RubikCoin fixtures, with optional full ledger replay.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
@@ -31,9 +31,10 @@ export function timedBlockId(block) {
   ])).digest('hex');
 }
 
-export async function auditChain(readBlock, status, spec, genesis) {
+export async function auditChain(readBlock, status, spec, genesis, ledger) {
   assert.equal(status.difficulty_policy, 'epoch_60_v1');
   assert.equal(status.genesis, genesis);
+  if (ledger) assert.equal(ledger.genesis(spec),genesis);
   let q = 1n << BigInt(64 - spec.difficulty_bits), work = 0n;
   let epochStart = BigInt(spec.timing.genesis_time), last = epochStart, parent = genesis;
   const boundaries = [];
@@ -43,15 +44,18 @@ export async function auditChain(readBlock, status, spec, genesis) {
     const time = BigInt(block.timestamp);
     assert.equal(block.height, height.toString());
     assert.equal(block.chain_id, spec.chain_id);
-    assert.equal(block.miner, spec.miner);
+    if (!ledger) assert.equal(block.miner, spec.miner);
     assert.equal(block.parent, parent);
     assert.equal(block.target, targetHex(q));
     assert.equal(block.id, timedBlockId(block), `Header hash at ${height}`);
     assert.ok(block.id <= block.target, `PoW at ${height}`);
     assert.ok(time > last, `Timestamp order at ${height}`);
-    assert.equal(block.transaction_count, '0');
-    assert.deepEqual(block.transactions, []);
-    assert.equal(block.transaction_root, createHash('sha256').update('rubik/empty/v1').digest('hex'));
+    if (ledger) assert.equal(block.state_root,ledger.apply(block),`State commitment at ${height}`);
+    else {
+      assert.equal(block.transaction_count, '0');
+      assert.deepEqual(block.transactions, []);
+      assert.equal(block.transaction_root, createHash('sha256').update('rubik/empty/v1').digest('hex'));
+    }
     work += (1n << 64n) / q; // The boundary block contributes old-target work.
     if (height % 60n === 0n) {
       const old = q;
@@ -68,5 +72,5 @@ export async function auditChain(readBlock, status, spec, genesis) {
   assert.equal(status.next_work, ((1n << 64n) / q).toString());
   assert.equal(status.last_timestamp, last.toString());
   if (stateRoot) assert.equal(status.state_root, stateRoot);
-  return {height:status.height, chainwork:work.toString(), boundaries, rewards:rewardsAt(BigInt(status.height))};
+  return {height:status.height, chainwork:work.toString(), boundaries, rewards:ledger ? ledger.summary() : rewardsAt(BigInt(status.height))};
 }
