@@ -67,6 +67,11 @@ height-77 branch with work 1215 after reconnection while both miners stay enable
 It checks target replacement, orphan reward rollback, resumed mining and replay.
 Sustained skew, combined faults across multiple epochs and operation across
 separate machines remain outstanding.
+A further [partition/transfer scenario](testing.md#partition-recovery-of-a-valid-nonce-sequence)
+checks two nonconflicting payments from separate orphan blocks: nonce-ordered
+requeue, automatic peer relay, confirmation in the winning branch, and fee
+maturity on its miner after two more retarget boundaries. It also checks canonical
+transaction indexes after replay/restart, using test clocks and real TCP/Noise.
 A separate [bounded multi-epoch check](network-soak.md) runs three OS processes
 with real timestamps, a late joiner, an observer missing an epoch, source restart
 and final replay of all databases. It independently checks header hashes, targets,

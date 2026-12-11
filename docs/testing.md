@@ -318,6 +318,52 @@ respectively. These are single-machine fixture results, not hashrate measurement
 The default-duration load check is included in CI; longer endurance, multi-host
 stress and real GPU measurements remain.
 
+## Partition recovery of a valid nonce sequence
+
+Run the test with:
+
+```sh
+cargo test --locked -p rubik-node --lib partition_requeues_nonce_sequence_and_matures_fees_on_new_branch
+```
+
+The test starts two real TCP/Noise node actors, with independent test-only clocks
+and a TCP gate. A prepared 101-block common prefix supplies matured RubikCoin;
+there are no genesis allocations. While disconnected, miner A confirms sender
+nonces 0 and 1 in separate blocks at heights 102 and 103. Miner B builds a heavier
+empty branch through height 104.
+
+Restoring only the transport must roll back both payments and return them to A's
+mempool in nonce order. Ordinary peer exchange must then deliver both payments
+to B, without another submission, block import or actor restart. Query results
+must change from confirmed to pending, without stale heights or confirmations;
+the recipients' balances and sender nonce must roll back. A's old blocks remain
+readable by hash with `canonical: false`.
+
+B mines both transactions in height 105, even though nonce 1 pays a higher fee.
+Both nodes must report their new canonical block and exactly one confirmation.
+Live mining then crosses retargets at 120 and 180. At 204, the eight atomic fee
+units remain locked; at 205, they become spendable on B's address. A receives no
+canonical reward or fee for its orphan blocks. The final chain has work 45,760,
+sender nonce 2 and exactly one payment to each recipient. Supply conservation,
+the full expected ledger, transaction indexes and confirmation counts are checked
+again when databases reopen and actors restart.
+
+This complements the conflicting-spend tests: valid disconnected transactions
+are requeued, whereas a nonce already spent on the winning branch is discarded.
+The clocks pace deterministic blocks without changing OS time. Both miners stay
+enabled during recovery, but fixed clock readings prevent uncontrolled extra
+blocks. This is a bounded single-process, two-actor test with real loopback
+transport, not a real-time endurance or multi-host test. Expected blocks use Rust
+consensus code; the separate JavaScript soak model provides independent replay.
+
+On 2026-12-11 this scenario passed locally on Windows in 8.60 seconds, including
+live reconnection, both payment confirmations, fee maturity at height 205 and
+reopening both databases. No production consensus or API code changed.
+The full `cargo test --locked -p rubik-node` suite passed all 53 tests, including
+the existing conflicting-spend partitions and three-process synchronization.
+`cargo fmt --all -- --check` and workspace/all-target Clippy with warnings denied
+also passed. These are local Windows results, not a claim about remote CI.
+
 ## Live RubikCoin partition and reconnection
 
 The network scenario

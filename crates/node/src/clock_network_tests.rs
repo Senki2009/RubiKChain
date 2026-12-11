@@ -9,6 +9,9 @@ use tokio::time::{sleep, timeout};
 #[path = "../tests/support/partition.rs"]
 mod partition;
 
+#[path = "partition_transfer_tests.rs"]
+mod transfers;
+
 fn config(dir: &std::path::Path, name: &str, miner: Address) -> Config {
     Config {
         api: None,

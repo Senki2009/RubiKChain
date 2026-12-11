@@ -87,6 +87,10 @@ confirmed transaction heights before and after all databases reopen. Concurrent
 mining may create competing blocks, but this check does not force a reorganization
 or measure a deterministic reorganization depth. Dedicated partition tests cover
 forced fork recovery.
+The [nonce-sequence recovery test](testing.md#partition-recovery-of-a-valid-nonce-sequence)
+specifically checks valid orphan payments returning to the mempool, being relayed
+to the other miner and maturing fees on the new branch. It uses scripted clocks
+and is separate from this real-clock process harness.
 
 ## Report and resources
 
