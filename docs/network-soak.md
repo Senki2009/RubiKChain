@@ -91,6 +91,9 @@ The [nonce-sequence recovery test](testing.md#partition-recovery-of-a-valid-nonc
 specifically checks valid orphan payments returning to the mempool, being relayed
 to the other miner and maturing fees on the new branch. It uses scripted clocks
 and is separate from this real-clock process harness.
+A [three-cycle variant](testing.md#repeated-partitions-with-payments-on-both-branches)
+also merges pending successors with orphaned predecessors under alternating
+winning miners and checks 18 payments through fee maturity and restart.
 
 ## Report and resources
 

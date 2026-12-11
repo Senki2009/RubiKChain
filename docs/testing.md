@@ -364,6 +364,43 @@ the existing conflicting-spend partitions and three-process synchronization.
 `cargo fmt --all -- --check` and workspace/all-target Clippy with warnings denied
 also passed. These are local Windows results, not a claim about remote CI.
 
+## Repeated partitions with payments on both branches
+
+```sh
+cargo test --locked -p rubik-node --lib repeated_partitions_merge_pending_sequences_without_duplicate_rewards
+```
+
+This two-actor TCP/Noise scenario repeats disconnection and automatic reconnection
+three times, alternating the winning miner. A prepared 119-block prefix funds two
+senders through matured rewards; all subsequent blocks are mined by live actors.
+The first partition crosses the retarget at height 120.
+
+Each cycle sends two sequential payments into the losing branch and leaves its
+third nonce pending. The winning branch includes two payments from the other
+sender and gains a work lead. On reconnection, the losing node must merge its
+pending successor with both disconnected transactions and relay the entire
+three-nonce sequence to the winning miner. The winning miner confirms the batch;
+a further payment is relayed and mined by the opposite node before the next cut.
+Already canonical payments retain the correct block and confirmation counts
+through every cycle. Recovered payments must have pending status without stale
+block/confirmation data before reconfirmation.
+
+The resulting height-134 chain contains 18 payments; six superseded blocks remain
+noncanonical. After mining to height 234, all 81 atomic fee units must be spendable:
+34 on miner A and 47 on miner B. Their matured subsidies must be exactly six and
+nine blocks respectively; the final 100 block rewards are still locked. Both
+senders must have nonce 9 and the recipient must hold exactly 27,072 atomic units.
+These explicit balances detect duplicate or orphan fee credits independently of
+the Rust-generated expected ledger. The test also checks work 75,456, issuance
+conservation, canonical transaction indexes, replay and actor restart.
+
+On 2026-12-11 the focused scenario passed locally on Windows in 13.93 seconds.
+The full node suite passed all 54 tests. Formatting and workspace/all-target
+Clippy with warnings denied also passed; remote CI was not inspected in this run.
+It is a bounded sequence of paced payments, with test-only clocks and real
+loopback transport. It does not measure sustained throughput or resource bounds,
+and does not simulate arbitrary packet loss, power failure or multiple hosts.
+
 ## Live RubikCoin partition and reconnection
 
 The network scenario
