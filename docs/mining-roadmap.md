@@ -86,6 +86,11 @@ Its four-epoch `--transfers` mode adds a second miner and ten signed payments fr
 matured rewards, independent full-state replay, fee maturity and transaction-index
 checks before and after restart. This is bounded correctness coverage; sustained
 load and deterministic multi-epoch failure injection remain separate work.
+Its `--minutes 5..60` option (one integer, e.g. `--minutes 10`) continues paced
+transfers through a requested observation window, drains the final submission,
+replays the resulting chain and summarizes memory/database observations separately
+for each process generation. Longer runs still need their own recorded results;
+sampled growth is not a leak verdict or a memory bound.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and broader multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.

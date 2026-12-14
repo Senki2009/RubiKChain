@@ -11,15 +11,9 @@ import { root, trackedProcess, request } from './lib/worker-fixture.mjs';
 import { withoutMiningToken } from './lib/worker-env.mjs';
 import { auditChain } from './lib/timed-audit.mjs';
 import { testKey, signTransfer, transactionId, TransferAudit } from './lib/transfer-audit.mjs';
+import { parseSoakOptions, summarizeResources } from './lib/soak-report.mjs';
 
-const args = process.argv.slice(2);
-const transfers = args.includes('--transfers');
-if (transfers) args.splice(args.indexOf('--transfers'),1);
-if (args.length && (args.length !== 2 || args[0] !== '--epochs' || !/^[2-6]$/.test(args[1]))) {
-  throw Error('Usage: node scripts/check-network-soak.mjs [--transfers] [--epochs 2..6]');
-}
-const epochs = args.length ? Number(args[1]) : transfers ? 4 : 3;
-assert.ok(!transfers || epochs >= 4, 'Transfers need at least four epochs to check fee maturity');
+const {transfers, epochs, minutes} = parseSoakOptions(process.argv.slice(2));
 const senderKey = testKey(81), peerKey = testKey(82), recipientKey = testKey(83);
 const binary = resolve(root, `target/debug/rubik-node${process.platform === 'win32' ? '.exe' : ''}`);
 const offlineEnv = withoutMiningToken();
@@ -31,15 +25,19 @@ const reportFile = resolve(directory, 'report.json');
 const spec = {chain_id:'96', difficulty_bits:4, monetary_policy:'rubik_coin_v1', allocations:[],
   miner:transfers ? senderKey.address : '04'.repeat(32), mining:false, mining_backend:'cpu', listen:'/ip4/127.0.0.1/tcp/0',
   bootstrap:[], api_listen:'127.0.0.1:0', timing:{genesis_time:Math.floor(Date.now()/1000)-1}};
-const report = {version:1, status:'running', started_at:new Date().toISOString(),
-  epochs, mode:transfers ? 'transfers' : 'empty', spec, platform:process.platform, arch:process.arch, node_version:process.version,
+const report = {version:2, status:'running', started_at:new Date().toISOString(),
+  epochs, minutes, mode:minutes ? 'duration' : transfers ? 'transfers' : 'empty', spec, platform:process.platform, arch:process.arch, node_version:process.version,
   binary_sha256:binaryHash, harness_sha256:sha(resolve(root,'scripts/check-network-soak.mjs')),
   audit_sha256:sha(resolve(root,'scripts/lib/timed-audit.mjs')),
   transfer_audit_sha256:sha(resolve(root,'scripts/lib/transfer-audit.mjs')),
+  report_code_sha256:sha(resolve(root,'scripts/lib/soak-report.mjs')),
   git_revision:execFileSync('git',['rev-parse','HEAD'], {cwd:root,env:offlineEnv,encoding:'utf8',windowsHide:true}).trim(),
   tracked_changes:execFileSync('git',['status','--porcelain','--untracked-files=no'], {cwd:root,env:offlineEnv,encoding:'utf8',windowsHide:true}).trim() !== '',
   checkpoints:[], recovery:[], resources:[], warnings:[], transfers:[]};
-const save = () => writeFileSync(reportFile, JSON.stringify(report, null, 2));
+const save = () => {
+  report.resource_summary = summarizeResources(report.resources);
+  writeFileSync(reportFile, JSON.stringify(report, null, 2));
+};
 save();
 for (const signal of ['SIGINT','SIGTERM']) process.once(signal, () => {
   report.status = 'interrupted'; report.finished_at = new Date().toISOString(); save();
@@ -61,6 +59,7 @@ function fixture(name, bootstrap = [], miner = spec.miner) {
   records.push(record); return record;
 }
 async function start(record) {
+  record.generation = (record.generation ?? 0) + 1;
   let ready;
   const address = new Promise(resolve => { ready = resolve; });
   record.process = trackedProcess(binary, ['run',record.configFile],
@@ -122,8 +121,12 @@ async function sample(force = false) {
       })));
       entry.source = 'Linux VmRSS';
     } else { throw Error(`RSS collection unsupported on ${process.platform}`); }
-    entry.nodes = current.map(record => ({name:record.name,pid:record.process.child.pid,
-      rss_bytes:memory.get(record.process.child.pid),database_bytes:statSync(resolve(record.data,'chain.redb')).size}));
+    entry.nodes = await Promise.all(current.map(async record => {
+      const state = await status(record);
+      return {name:record.name,generation:record.generation,pid:record.process.child.pid,
+        height:state.height,pending:state.pending,
+        rss_bytes:memory.get(record.process.child.pid),database_bytes:statSync(resolve(record.data,'chain.redb')).size};
+    }));
     assert.ok(entry.nodes.every(row => Number.isSafeInteger(row.rss_bytes) && row.rss_bytes > 0));
   } catch (error) { entry.error = error.message; }
   report.resources.push(entry); save();
@@ -169,7 +172,7 @@ async function checkRewards(expected) {
 }
 
 let pendingTransfer;
-async function traffic(source, ingress, current) {
+async function traffic(source, ingress, current, acceptNew = true) {
   if (!transfers) return;
   if (pendingTransfer) {
     const response = await request(source.origin,source.token,`/v1/transactions/${pendingTransfer.id}`);
@@ -179,7 +182,8 @@ async function traffic(source, ingress, current) {
     pendingTransfer = null;
   }
   const index = report.transfers.length;
-  if (index >= 10 || BigInt(current.height) < 105n + BigInt(index)*3n) return;
+  if (!acceptNew || (!minutes && index >= 10) || BigInt(current.height) < 105n + BigInt(index)*3n) return;
+  assert.ok(index < 2000,'Duration fixture transaction budget exceeded');
   const account = await ok(source,`/v1/accounts/${senderKey.address}`);
   if (BigInt(account.nonce) !== BigInt(index)) return; // Wait out any transient reorganization.
   const value = 100000000n + BigInt(index), fee = 11n + BigInt(index);
@@ -194,7 +198,8 @@ async function traffic(source, ingress, current) {
   report.transfers.push(pendingTransfer); save();
 }
 async function checkTransfers(expected) {
-  assert.equal(report.transfers.length,10,'Not all planned transfers were submitted');
+  if (minutes) assert.ok(report.transfers.length >= 10,'Too few transfers for duration check');
+  else assert.equal(report.transfers.length,10,'Not all planned transfers were submitted');
   assert.deepEqual(expected.transactions.map(tx => tx.id).sort(),report.transfers.map(tx => tx.id).sort());
   assert.ok(BigInt(expected.matured_fees) > 0n,'No transaction fee matured');
   for (const miner of [senderKey.address,peerKey.address]) assert.ok(expected.miner_blocks[miner] > 0,'Both miners must contribute');
@@ -205,6 +210,22 @@ async function checkTransfers(expected) {
       assert.equal(found.transaction.id,transfer.id);
     }
   }
+}
+
+async function checkpoint(source, late, genesis, phase, epoch) {
+  await control(source,false);
+  if (transfers && late) await control(late,false);
+  const frozen = await settled(source);
+  await delay(1100);
+  assert.deepEqual(head(await status(source)),head(frozen), 'Mining changed after Stop');
+  const sync = await synchronized(source,frozen);
+  const ledger = transfers ? new TransferAudit(spec.chain_id,[senderKey.address,peerKey.address],new Set(report.transfers.map(tx => tx.id))) : undefined;
+  const audit = await auditChain(height => ok(source,`/v1/blocks/${height}`), frozen, spec, genesis, ledger);
+  if (epoch) assert.ok(audit.boundaries.length >= epoch);
+  await checkRewards(audit.rewards);
+  report.checkpoints.push({phase,epoch:epoch ?? null,...sync,audit});
+  await sample(true); save();
+  return {frozen,audit};
 }
 
 console.log(`Report: ${reportFile}`);
@@ -237,18 +258,7 @@ try {
       }
       return BigInt(current.height) >= desired;
     }, 180000);
-    await control(source,false);
-    if (transfers && late) await control(late,false);
-    const frozen = await settled(source);
-    await delay(1100);
-    assert.deepEqual(head(await status(source)),head(frozen), 'Mining changed after Stop');
-    const sync = await synchronized(source,frozen);
-    const ledger = transfers ? new TransferAudit(spec.chain_id,[senderKey.address,peerKey.address],new Set(report.transfers.map(tx => tx.id))) : undefined;
-    const audit = await auditChain(height => ok(source,`/v1/blocks/${height}`), frozen, spec, initial.genesis, ledger);
-    assert.ok(audit.boundaries.length >= epoch);
-    await checkRewards(audit.rewards);
-    report.checkpoints.push({epoch, ...sync, audit});
-    await sample(true); save();
+    const {frozen,audit} = await checkpoint(source,late,initial.genesis,'epoch',epoch);
     if (epoch === 1) {
       await stop(observer); // It misses the next entire epoch while the late node follows.
       late = fixture('late',[seed],transfers ? peerKey.address : spec.miner); await start(late);
@@ -268,6 +278,31 @@ try {
         total_ms:Math.round(performance.now()-restartStarted), ...recovery});
     }
     save();
+  }
+  if (minutes) {
+    const deadline = started + minutes * 60000;
+    report.duration_phase = {started_at:new Date().toISOString(),start_height:(await status(source)).height};
+    await control(source,true); await control(late,true);
+    let lastProgress = -Infinity;
+    while (performance.now() < deadline) {
+      alive();
+      const current = await status(source);
+      await traffic(source,late,current); await sample();
+      if (performance.now() - lastProgress >= 30000) {
+        console.log(`Duration: ${Math.round((performance.now()-started)/1000)}s, height ${current.height}, transfers ${report.transfers.length}`);
+        lastProgress = performance.now();
+      }
+      await delay(250);
+    }
+    report.duration_phase.submissions_stopped_at = new Date().toISOString();
+    // No new sends after the duration window. Keep mining until the last
+    // accepted payment has three observed confirmations, with a bounded drain.
+    await waitFor('final transfer confirmations',async () => {
+      await traffic(source,late,await status(source),false); await sample();
+      return !pendingTransfer;
+    },180000);
+    report.duration_phase.drained_at = new Date().toISOString();
+    await checkpoint(source,late,initial.genesis,'duration');
   }
   // Reopen every persisted database, including the late joiner, at the final tip.
   const final = await status(source);

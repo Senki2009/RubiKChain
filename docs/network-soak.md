@@ -40,6 +40,38 @@ artifacts contain only `report.json`, not node keys or configuration directories
 The workflow defaults to transfer mode with four epochs; its mode and length are
 selectable. Transfer mode rejects lengths below four before starting any nodes.
 
+### Timed transfer load
+
+```sh
+node scripts/check-network-soak.mjs --minutes 10
+```
+
+`--minutes` accepts whole numbers from 5 to 60, implies transfers, and cannot be
+combined with `--epochs`. The duration window is measured with a monotonic timer
+from node setup, including the same four initial epoch checkpoints and recovery
+steps. If time remains after those checkpoints, both miners continue without
+further planned pauses until the window ends. Unlike the ten-payment fixture,
+submissions continue throughout the window, one at a time, waiting for three
+observed confirmations before the next nonce. This is paced correctness traffic,
+not a throughput saturation benchmark. A 2000-payment safety budget bounds report
+and audit data; reaching that budget fails the check explicitly.
+
+Once both the four initial checkpoints and the requested window have completed,
+new submissions stop. A slow initial sequence can therefore also extend the
+submission period beyond the requested minutes. Mining may continue for up to
+180 seconds to obtain three observed confirmations for the final payment. The
+final checkpoint then independently replays every canonical block, checks all
+submitted transaction IDs, account state and actual fee maturity, and reopens all
+databases. Recent fees can correctly remain locked. The four initial checkpoints,
+drain, audits and shutdown can make total runtime exceed the requested window.
+Increasing PoW difficulty changes block/transfer frequency; a stalled drain fails
+instead of being reported as success. This mode does not inject network faults.
+
+The manual workflow exposes `duration` mode with 5/10/30/60-minute choices. Its
+epoch input applies only to the other modes; its job timeout is 95 minutes.
+Longer options are available for operator-run campaigns, not evidence that those
+durations have already passed.
+
 ## Scenario and assertions
 
 1. Start the paused source and first observer with a common timed genesis. Enable
@@ -109,11 +141,21 @@ Its `report.json` is refreshed during the run and contains:
 - Approximately 15-second process-memory samples and database file sizes, plus
   checkpoint samples. Windows uses `WorkingSet64`; Linux uses `/proc/PID/status`
   `VmRSS`. Restarted processes have different PIDs.
+- Version 2 reports attach a process generation, height and mempool count to each
+  observation. `resource_summary.instances` groups by node and generation, with
+  first/last/min/max resident memory, observed memory delta, database start/end/max
+  allocation and sample count. Even PID reuse cannot combine different starts.
+  Failed sampling rounds remain unavailable, never zero memory usage.
+- Duration reports include the requested minutes, the extra mining phase's start
+  height, submission-stop time and drain completion time.
 
 Unavailable memory samples are explicitly recorded with errors/warnings. They do
 not invalidate an otherwise successful consensus check and are not zero usage.
 These are sampled resident-memory observations, not peak allocation measurements
 or proof that memory is bounded. Database sizes include allocated capacity.
+First/last deltas can reflect chain growth, caching and OS working-set changes;
+they neither establish nor rule out leaks. Summary maxima are observed samples,
+not continuous high-water measurements.
 
 Reports omit operator capabilities. A separate random capability is passed only
 to each node's environment; helper subprocesses have it removed. Test databases
@@ -168,6 +210,40 @@ build and all 24 JavaScript tests passed, including a mined-but-wrong-state-root
 rejection test. The report is retained locally in the ignored
 `target/network-soak-7u7Oem/report.json`. These results are one bounded local
 run; the updated Windows/Linux workflow was not dispatched.
+
+## Observed ten-minute run — 2026-12-14
+
+`node scripts/check-network-soak.mjs --minutes 10` passed locally on Windows in
+618.272 seconds, including final draining, auditing and restart. Initial
+checkpoints reached 62, 122, 182 and 242; the final chain reached height 451 with
+work 13,369,024. The two miners contributed 266 and 185 canonical blocks.
+All 112 submitted payments were confirmed and resolved to the same canonical
+heights on every node before and after reopening the databases.
+
+Final issuance was 4510 test RubikCoin. Of 7448 atomic fee units, 4131 had matured
+and 3317 remained correctly locked. The recipient held 112.00006216 coins.
+Independent replay matched every block's state commitment and preserved issuance.
+New submissions stopped after the ten-minute window; the last payment's observed
+confirmations drained in about 4.7 seconds. The uninterrupted extra mining phase
+started after the fourth checkpoint, about 254 seconds into the run.
+
+Forty-three sampling rounds produced 118 per-process observations across eight
+process generations, with no sampling errors. Observed resident memory ranged
+from 20,099,072 to 30,285,824 bytes (about 19.2–28.9 MiB). Each observed database
+file occupied 1,589,248 bytes. The three longer-lived instances showed:
+
+| Node / generation | Samples | First RSS bytes | Last RSS bytes | Observed increase |
+| --- | ---: | ---: | ---: | ---: |
+| source / 2 | 31 | 22,679,552 | 29,675,520 | 6,995,968 |
+| observer / 2 | 31 | 21,946,368 | 27,402,240 | 5,455,872 |
+| late / 1 | 36 | 21,454,848 | 30,285,824 | 8,830,976 |
+
+This establishes measured growth over this particular chain, not a memory bound
+or leak conclusion. Final restarted instances have only one observation each.
+All owned processes stopped. The locked Rust node build and all 27 JavaScript
+tests passed. The raw report remains locally in ignored
+`target/network-soak-9DiGkL/report.json`; the manual Windows/Linux workflow was not
+dispatched. Thirty- and sixty-minute durations remain unverified in this run.
 
 ## Limits and next work
 

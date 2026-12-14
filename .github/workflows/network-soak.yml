@@ -3,15 +3,20 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Empty blocks or two miners with transfers
+        description: Empty blocks, bounded transfers, or timed transfer load
         type: choice
         default: transfers
-        options: [empty, transfers]
+        options: [empty, transfers, duration]
       epochs:
         description: Number of timed epochs (transfers requires at least 4)
         type: choice
         default: '4'
         options: ['2', '3', '4', '5', '6']
+      minutes:
+        description: Total observation window for duration mode (epochs ignored)
+        type: choice
+        default: '10'
+        options: ['5', '10', '30', '60']
 permissions:
   contents: read
 jobs:
@@ -21,7 +26,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,13 +36,18 @@ jobs:
       - run: cargo build --locked -p rubik-node
       - run: node --test scripts/tests/*.test.mjs
       - run: |
-          args=(--epochs "$SOAK_EPOCHS")
-          if [[ "$SOAK_MODE" == "transfers" ]]; then args+=(--transfers); fi
+          if [[ "$SOAK_MODE" == "duration" ]]; then
+            args=(--minutes "$SOAK_MINUTES")
+          else
+            args=(--epochs "$SOAK_EPOCHS")
+            if [[ "$SOAK_MODE" == "transfers" ]]; then args+=(--transfers); fi
+          fi
           node scripts/check-network-soak.mjs "${args[@]}"
         shell: bash
         env:
           SOAK_EPOCHS: ${{ inputs.epochs }}
           SOAK_MODE: ${{ inputs.mode }}
+          SOAK_MINUTES: ${{ inputs.minutes }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

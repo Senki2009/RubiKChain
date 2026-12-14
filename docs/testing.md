@@ -111,6 +111,12 @@ must agree on every node before and after the final restart. This mode accepts
 `--epochs 4`, `--epochs 5` or `--epochs 6`.
 The optional `Network soak` workflow provides manual Windows/Linux runs and
 report artifacts; it does not add several minutes to each normal push.
+`--minutes 10` instead enables a ten-minute observation window with continuing
+paced transfers, followed by bounded confirmation draining and final replay.
+The accepted range is 5–60 minutes, mutually exclusive with `--epochs`. Resource
+summaries separate process generations so restarts do not conceal a high-memory
+instance. See [timed load semantics](network-soak.md#timed-transfer-load) for what
+counts toward the duration and the limits of sampled memory measurements.
 On 2026-12-08 the default local Windows run passed in 191.777 seconds, reaching
 height 183 through three epochs and restoring identical heads/rewards on all
 three databases. All 20 JavaScript tests and the locked node build passed.
@@ -122,6 +128,14 @@ height 242 across four epochs. Both miners contributed canonical blocks; all ten
 payments and all 155 atomic fee units survived full replay and restart, with fees
 matured at the final checkpoint. The locked node build and 24 JavaScript tests
 passed. See the [transfer-run results](network-soak.md#observed-transfer-run--2026-12-10).
+
+On 2026-12-14, `--minutes 10` passed locally on Windows in 618.272 seconds,
+reaching height 451 with 112 confirmed payments. Forty-three resource sampling
+rounds succeeded; balances and canonical transaction lookups survived restart.
+The locked Rust node build and all 27 JavaScript tests passed, including duration
+argument bounds and resource-summary behavior across process generations and
+missing observations. See the [timed-run measurements](network-soak.md#observed-ten-minute-run--2026-12-14)
+for exact fees, memory growth and limitations.
 
 
 ## P2P verification - 2026-10-31
