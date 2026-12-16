@@ -3,14 +3,21 @@ import assert from 'node:assert/strict';
 import {parseSoakOptions, summarizeResources} from '../lib/soak-report.mjs';
 
 test('bounded soak modes reject ambiguous or unbounded requests', () => {
-  assert.deepEqual(parseSoakOptions([]),{transfers:false,epochs:3,minutes:null});
-  assert.deepEqual(parseSoakOptions(['--transfers']),{transfers:true,epochs:4,minutes:null});
-  assert.deepEqual(parseSoakOptions(['--epochs','6','--transfers']),{transfers:true,epochs:6,minutes:null});
-  assert.deepEqual(parseSoakOptions(['--minutes','10']),{transfers:true,epochs:4,minutes:10});
+  assert.deepEqual(parseSoakOptions([]),{transfers:false,epochs:3,minutes:null,drainSeconds:180});
+  assert.deepEqual(parseSoakOptions(['--transfers']),{transfers:true,epochs:4,minutes:null,drainSeconds:180});
+  assert.deepEqual(parseSoakOptions(['--epochs','6','--transfers']),{transfers:true,epochs:6,minutes:null,drainSeconds:180});
+  assert.deepEqual(parseSoakOptions(['--minutes','10']),{transfers:true,epochs:4,minutes:10,drainSeconds:180});
+  for (const seconds of [30,600,900]) assert.deepEqual(
+    parseSoakOptions(['--drain-seconds',String(seconds),'--minutes','30']),
+    {transfers:true,epochs:4,minutes:30,drainSeconds:seconds});
   for (const args of [['--minutes'],['--minutes','4'],['--minutes','61'],['--minutes','Infinity'],
     ['--minutes','1e1'],['--minutes','05'],['--epochs','7'],['--transfers','--epochs','3'],
     ['--minutes','10','--epochs','4'],['--transfers','--transfers'],['--other'],
-    ['--minutes','10','--minutes','20']]) assert.throws(() => parseSoakOptions(args));
+    ['--minutes','10','--minutes','20'], ['--drain-seconds','600'],
+    ['--transfers','--drain-seconds','600'], ['--minutes','10','--drain-seconds'],
+    ['--minutes','10','--drain-seconds','29'], ['--minutes','10','--drain-seconds','901'],
+    ['--minutes','10','--drain-seconds','1e2'],
+    ['--minutes','10','--drain-seconds','600','--drain-seconds','600']]) assert.throws(() => parseSoakOptions(args));
 });
 
 const sample = (at,generation,rss,database = 100) => ({at,nodes:[{

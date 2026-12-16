@@ -137,6 +137,20 @@ argument bounds and resource-summary behavior across process generations and
 missing observations. See the [timed-run measurements](network-soak.md#observed-ten-minute-run--2026-12-14)
 for exact fees, memory growth and limitations.
 
+On 2026-12-15, a thirty-minute Windows observation reached height 549 with 145
+submitted transfers, but failed the 180-second final confirmation deadline. A
+separate paused audit reopened all databases twice and independently verified the
+full chain, balances and all 145 inclusions. The last payment had two confirmations,
+not the required three; the original run remains failed. All 130 resource sampling
+rounds succeeded. See the [timeout and resource comparison](network-soak.md#thirty-minute-observation-and-drain-timeout--2026-12-15).
+The harness now accepts an explicit `--drain-seconds 30..900` with `--minutes`
+(CLI default 180); it preserves the confirmation requirement and records the
+budget and last drain observation. The [read-only resource analyzer](network-soak.md#analyze-resource-observations)
+compares saved version 2 reports by process generation and sampled height window.
+All 34 JavaScript tests pass. The new 600-second budget was accepted in a local
+five-minute attempt, but that execution was interrupted after its fourth initial
+checkpoint; it is not a successful end-to-end validation of the new option.
+
 
 ## P2P verification - 2026-10-31
 

@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict';
 
 export function parseSoakOptions(args) {
-  let transfers = false, epochs, minutes;
+  let transfers = false, epochs, minutes, drainSeconds;
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
-    assert.ok(['--transfers','--epochs','--minutes'].includes(flag), `Unknown option: ${flag}`);
+    assert.ok(['--transfers','--epochs','--minutes','--drain-seconds'].includes(flag), `Unknown option: ${flag}`);
     assert.ok(!seen.has(flag), `Duplicate option: ${flag}`); seen.add(flag);
     if (flag === '--transfers') { transfers = true; continue; }
     const value = args[++i];
     assert.match(value ?? '', /^(0|[1-9][0-9]*)$/, `Expected integer after ${flag}`);
     if (flag === '--epochs') epochs = Number(value);
-    else minutes = Number(value);
+    else if (flag === '--minutes') minutes = Number(value);
+    else drainSeconds = Number(value);
   }
+  if (drainSeconds !== undefined) {
+    assert.ok(minutes !== undefined, '--drain-seconds requires --minutes');
+    assert.ok(drainSeconds >= 30 && drainSeconds <= 900, 'Drain seconds must be 30..900');
+  }
+  drainSeconds ??= 180;
   if (minutes !== undefined) {
     assert.ok(minutes >= 5 && minutes <= 60, 'Minutes must be 5..60');
     assert.equal(epochs, undefined, '--minutes cannot be combined with --epochs');
@@ -21,7 +27,7 @@ export function parseSoakOptions(args) {
   epochs ??= transfers ? 4 : 3;
   assert.ok(epochs >= 2 && epochs <= 6, 'Epochs must be 2..6');
   assert.ok(!transfers || epochs >= 4, 'Transfers need at least four epochs to check fee maturity');
-  return {transfers, epochs, minutes:minutes ?? null};
+  return {transfers, epochs, minutes:minutes ?? null, drainSeconds};
 }
 
 // Group by explicit process generation: a restart (or a reused PID) must not

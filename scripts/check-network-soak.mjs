@@ -13,7 +13,7 @@ import { auditChain } from './lib/timed-audit.mjs';
 import { testKey, signTransfer, transactionId, TransferAudit } from './lib/transfer-audit.mjs';
 import { parseSoakOptions, summarizeResources } from './lib/soak-report.mjs';
 
-const {transfers, epochs, minutes} = parseSoakOptions(process.argv.slice(2));
+const {transfers, epochs, minutes, drainSeconds} = parseSoakOptions(process.argv.slice(2));
 const senderKey = testKey(81), peerKey = testKey(82), recipientKey = testKey(83);
 const binary = resolve(root, `target/debug/rubik-node${process.platform === 'win32' ? '.exe' : ''}`);
 const offlineEnv = withoutMiningToken();
@@ -26,7 +26,8 @@ const spec = {chain_id:'96', difficulty_bits:4, monetary_policy:'rubik_coin_v1',
   miner:transfers ? senderKey.address : '04'.repeat(32), mining:false, mining_backend:'cpu', listen:'/ip4/127.0.0.1/tcp/0',
   bootstrap:[], api_listen:'127.0.0.1:0', timing:{genesis_time:Math.floor(Date.now()/1000)-1}};
 const report = {version:2, status:'running', started_at:new Date().toISOString(),
-  epochs, minutes, mode:minutes ? 'duration' : transfers ? 'transfers' : 'empty', spec, platform:process.platform, arch:process.arch, node_version:process.version,
+  epochs, minutes, drain_seconds:minutes ? drainSeconds : null,
+  mode:minutes ? 'duration' : transfers ? 'transfers' : 'empty', spec, platform:process.platform, arch:process.arch, node_version:process.version,
   binary_sha256:binaryHash, harness_sha256:sha(resolve(root,'scripts/check-network-soak.mjs')),
   audit_sha256:sha(resolve(root,'scripts/lib/timed-audit.mjs')),
   transfer_audit_sha256:sha(resolve(root,'scripts/lib/transfer-audit.mjs')),
@@ -298,9 +299,13 @@ try {
     // No new sends after the duration window. Keep mining until the last
     // accepted payment has three observed confirmations, with a bounded drain.
     await waitFor('final transfer confirmations',async () => {
-      await traffic(source,late,await status(source),false); await sample();
+      const current = await status(source);
+      await traffic(source,late,current,false);
+      report.duration_phase.last_observed_height = current.height;
+      report.duration_phase.pending_transfer_id = pendingTransfer?.id ?? null;
+      await sample();
       return !pendingTransfer;
-    },180000);
+    },drainSeconds * 1000);
     report.duration_phase.drained_at = new Date().toISOString();
     await checkpoint(source,late,initial.genesis,'duration');
   }

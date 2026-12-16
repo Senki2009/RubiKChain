@@ -89,8 +89,16 @@ load and deterministic multi-epoch failure injection remain separate work.
 Its `--minutes 5..60` option (one integer, e.g. `--minutes 10`) continues paced
 transfers through a requested observation window, drains the final submission,
 replays the resulting chain and summarizes memory/database observations separately
-for each process generation. Longer runs still need their own recorded results;
-sampled growth is not a leak verdict or a memory bound.
+for each process generation. A local thirty-minute observation reached height 549
+with 145 transfers, but failed its 180-second final-confirmation deadline. A
+separate paused replay verified persisted inclusion and state; it did not provide
+the missing third confirmation or change the failed run's outcome. An explicit
+`--drain-seconds 30..900` budget is now available for duration runs. Repeat the
+longer end-to-end scenario with that budget selected before launch.
+The resource analyzer can restrict comparisons to sampled heights while keeping
+process generations separate. Current snapshots remain retained per accepted
+block, including side branches: bounded historical-state reconstruction/cache
+design remains work, and sampled growth is not a leak verdict or a memory bound.
 A separate CUDA prototype has been compared with CPU vectors and tested against
 isolated nodes. Longer endurance and broader multi-node clock/partition simulations remain
 separate validation work. No pool or public worker service is implied by this API.

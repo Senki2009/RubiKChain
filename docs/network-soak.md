@@ -44,6 +44,7 @@ selectable. Transfer mode rejects lengths below four before starting any nodes.
 
 ```sh
 node scripts/check-network-soak.mjs --minutes 10
+node scripts/check-network-soak.mjs --minutes 30 --drain-seconds 600
 ```
 
 `--minutes` accepts whole numbers from 5 to 60, implies transfers, and cannot be
@@ -59,7 +60,11 @@ and audit data; reaching that budget fails the check explicitly.
 Once both the four initial checkpoints and the requested window have completed,
 new submissions stop. A slow initial sequence can therefore also extend the
 submission period beyond the requested minutes. Mining may continue for up to
-180 seconds to obtain three observed confirmations for the final payment. The
+180 seconds by default to obtain three observed confirmations for the final payment.
+`--drain-seconds 30..900` sets an explicit whole-second budget and requires
+`--minutes`. For longer runs, select the budget before starting: increasing PoW
+difficulty can make the original three-minute bound too short. This does not
+lower the three-confirmation requirement or turn a timeout into success. The
 final checkpoint then independently replays every canonical block, checks all
 submitted transaction IDs, account state and actual fee maturity, and reopens all
 databases. Recent fees can correctly remain locked. The four initial checkpoints,
@@ -67,8 +72,9 @@ drain, audits and shutdown can make total runtime exceed the requested window.
 Increasing PoW difficulty changes block/transfer frequency; a stalled drain fails
 instead of being reported as success. This mode does not inject network faults.
 
-The manual workflow exposes `duration` mode with 5/10/30/60-minute choices. Its
-epoch input applies only to the other modes; its job timeout is 95 minutes.
+The manual workflow exposes `duration` mode with 5/10/30/60-minute choices and
+180/600/900-second drain choices (600 by default). Its epoch input applies only to
+the other modes; its job timeout is 95 minutes.
 Longer options are available for operator-run campaigns, not evidence that those
 durations have already passed.
 
@@ -147,7 +153,9 @@ Its `report.json` is refreshed during the run and contains:
   allocation and sample count. Even PID reuse cannot combine different starts.
   Failed sampling rounds remain unavailable, never zero memory usage.
 - Duration reports include the requested minutes, the extra mining phase's start
-  height, submission-stop time and drain completion time.
+  height, submission-stop time and drain completion time. New reports also record
+  `drain_seconds` and the last observed height/pending transfer ID during draining,
+  including on timeout. Older version 2 reports used the fixed 180-second budget.
 
 Unavailable memory samples are explicitly recorded with errors/warnings. They do
 not invalidate an otherwise successful consensus check and are not zero usage.
@@ -168,6 +176,45 @@ Reproducibility means repeatable procedure and verifiable inputs, not identical
 block hashes or timings: real timestamps, random identities and scheduling vary.
 The recorded Git revision may precede uncommitted harness changes; use the recorded
 content hashes when matching a report to the actual files that ran.
+
+### Analyze resource observations
+
+Use the read-only analyzer on one or more saved **version 2** reports:
+
+```sh
+node scripts/summarize-network-resources.mjs target/network-soak-RUN/report.json
+node scripts/summarize-network-resources.mjs --from-height 122 --to-height 451 target/network-soak-FIRST/report.json target/network-soak-SECOND/report.json
+```
+
+Replace the example directories with the paths printed by your runs. The command
+prints JSON; it does not start nodes, contact the network or modify reports. Each
+report stays separate, with its status, file hash and build/harness identity.
+Failed or still-running reports keep that status; analyzing them is not a passed
+network check. After a forced process termination, a saved report can still say
+`running`; only a completed `passed` report is success evidence. Missing input or
+malformed resource observations fail without printing partial JSON.
+
+For each node and process generation, the output includes the actual first/last
+sample times and heights, observation span, height delta, RSS start/end/min/max
+and delta, and database allocation. Height bounds are inclusive exact u64 values;
+both must be supplied. Only existing observations inside that window are selected,
+without interpolation. Compare the actual endpoints and sample counts: the same
+window can select different heights and durations in different runs. Instances
+with no selected observations are omitted; a single observation has zero span
+and cannot establish stability. Heights can decrease on a heavier-chain reorg;
+the output preserves signed deltas and counts observed decreases between selected
+samples. Failed sampling rounds, including any partial readings, remain unavailable.
+
+The current `Chain` implementation retains blocks and a cloned `Ledger` snapshot
+for every accepted block, including side branches (`crates/core/src/chain.rs`).
+`ChainStore::open` reconstructs these snapshots by replaying its arrival log
+(`crates/storage/src/lib.rs`). There is no snapshot eviction in this path.
+Canonical height alone therefore cannot explain all memory growth: accepted side
+branches, account state, indexes, allocation and OS working-set behavior also
+matter. These reports do not measure retained-object sizes or count every side
+branch. Bounded state retention needs a separate design that preserves validation,
+reorganizations, history queries and restart behavior; an RSS threshold alone
+cannot provide it.
 
 ## Observed baseline — 2026-12-08
 
@@ -243,7 +290,72 @@ or leak conclusion. Final restarted instances have only one observation each.
 All owned processes stopped. The locked Rust node build and all 27 JavaScript
 tests passed. The raw report remains locally in ignored
 `target/network-soak-9DiGkL/report.json`; the manual Windows/Linux workflow was not
-dispatched. Thirty- and sixty-minute durations remain unverified in this run.
+dispatched. This earlier run did not cover thirty- or sixty-minute durations.
+
+## Thirty-minute observation and drain timeout — 2026-12-15
+
+`node scripts/check-network-soak.mjs --minutes 30` completed its observation
+window on Windows but **failed** its final confirmation deadline after 1980.930
+seconds total. The four initial audited checkpoints were 63, 122, 183 and 242.
+Both miners continued until height 549; 145 transfers had been submitted. The
+180-second drain expired before the final transfer reached three confirmations.
+The original harness therefore did not reach its final audit/reopen phase and
+its report remains failed: `target/network-soak-hg9UYJ/report.json`.
+
+A separate one-off paused recovery audit reopened all three databases twice,
+without mining additional blocks. They agreed on height 549 and work 121,634,496.
+Independent replay verified every canonical block, signature, state commitment,
+balance and reward, and all 145 transaction lookups matched on every node in both
+rounds. The final payment was included at height 548, with **two** confirmations.
+This confirms persisted inclusion, not the missing third confirmation. The audit
+script and `recovery-audit.json` remain alongside the original local report; they
+do not change its outcome or establish a successful thirty-minute end-to-end run.
+
+The two miners contributed 300 and 249 canonical blocks. Replay found issuance
+of 5490 test RubikCoin, with 12,035 atomic fee units: 7571 matured and 4464 locked.
+The recipient held 145.00010440 coins. At the final tip, the next block required
+work 4,194,304; the fixed drain budget had become restrictive as difficulty grew.
+The new explicit drain option lets subsequent runs choose a larger bounded budget
+in advance, while retaining timeout failures and the same confirmation requirement.
+
+All 130 sampling rounds succeeded, yielding 380 process observations. Sampled RSS
+ranged from 20,176,896 to 31,109,120 bytes (about 19.2–29.7 MiB). The longest
+process generations showed the following observations:
+
+| Node / generation | Sampled heights | Samples | First RSS, bytes | Last RSS, bytes | Delta, bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| source / 2 | 138–549 | 120 | 23,150,592 | 31,109,120 | 7,958,528 |
+| observer / 2 | 138–549 | 120 | 21,848,064 | 29,241,344 | 7,393,280 |
+| late / 1 | 78–549 | 124 | 21,295,104 | 29,560,832 | 8,265,728 |
+
+The late miner's sampled maximum was 30,265,344 bytes, above its final value.
+Database allocation reached 2,641,920 bytes on both miners; the source's final
+sample was 2,117,632 bytes, while the observer stayed at 1,589,248 bytes. Allocation
+and working sets can fall as well as grow; final values are not observed maxima.
+
+The executable, harness and three audit/report modules matched the ten-minute
+run's recorded hashes. Selecting heights 122–451 makes the comparison narrower,
+but does not force identical endpoints:
+
+| Node / generation | Ten-minute heights | Ten-minute RSS delta | Thirty-minute heights | Thirty-minute RSS delta |
+| --- | --- | ---: | --- | ---: |
+| source / 2 | 138–451 | 6,995,968 bytes | 138–446 | 7,012,352 bytes |
+| observer / 2 | 138–451 | 5,455,872 bytes | 138–445 | 5,558,272 bytes |
+| late / 1 | 122–451 | 7,520,256 bytes | 122–446 | 7,102,464 bytes |
+
+These are observations on different chains/schedules, not a regression threshold
+or evidence of leak freedom. The known retained-snapshot cost described above
+remains. A first attempt was interrupted before eight minutes when the execution
+session disappeared; its report remained `running` and is not success evidence.
+The incomplete report and a separate interruption note remain in
+`target/network-soak-YfFT76/`. No remote workflow or Linux run was dispatched.
+
+The updated analyzer and option parser pass all 34 JavaScript tests. A subsequent
+`--minutes 5 --drain-seconds 600` validation attempt reached its four initial
+audited checkpoints (63, 123, 182, 243), but its execution session was interrupted
+before completion. Its saved `target/network-soak-yiU8kL/report.json` still says
+`running`; none of its sampled processes remained when inspected. Thus neither
+that attempt nor the larger drain budget has a completed live-run verdict yet.
 
 ## Limits and next work
 
@@ -251,5 +363,9 @@ This does not establish WAN behavior, multiple-host operation, multi-hour
 stability, memory leak freedom, high transaction load, hostile peers, partitions,
 clock manipulation or GPU performance. The separate deterministic partition and
 clock tests cover their specific failure cases. Next steps are longer monitored
-runs with sustained transfers and multiple miners, repeatable failure injection, resource
-budgets based on measurements, and separate-machine deployment checks.
+runs with sustained transfers and multiple miners, repeatable failure injection,
+resource budgets based on measurements, and separate-machine deployment checks.
+First repeat the thirty-minute end-to-end scenario with an explicitly selected
+drain budget. Retained-state diagnostics and bounded reconstruction/cache design
+should precede claims of bounded memory; eviction must not reject otherwise valid
+deep reorganizations or break historical queries and restart.

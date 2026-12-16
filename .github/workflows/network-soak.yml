@@ -17,6 +17,11 @@ on:
         type: choice
         default: '10'
         options: ['5', '10', '30', '60']
+      drain_seconds:
+        description: Final confirmation wait for duration mode (not guaranteed finality)
+        type: choice
+        default: '600'
+        options: ['180', '600', '900']
 permissions:
   contents: read
 jobs:
@@ -37,7 +42,7 @@ jobs:
       - run: node --test scripts/tests/*.test.mjs
       - run: |
           if [[ "$SOAK_MODE" == "duration" ]]; then
-            args=(--minutes "$SOAK_MINUTES")
+            args=(--minutes "$SOAK_MINUTES" --drain-seconds "$SOAK_DRAIN_SECONDS")
           else
             args=(--epochs "$SOAK_EPOCHS")
             if [[ "$SOAK_MODE" == "transfers" ]]; then args+=(--transfers); fi
@@ -48,6 +53,7 @@ jobs:
           SOAK_EPOCHS: ${{ inputs.epochs }}
           SOAK_MODE: ${{ inputs.mode }}
           SOAK_MINUTES: ${{ inputs.minutes }}
+          SOAK_DRAIN_SECONDS: ${{ inputs.drain_seconds }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
