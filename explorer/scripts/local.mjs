@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, closeSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, resolve, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,10 +9,15 @@ import { randomBytes } from 'node:crypto';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(app, '..');
-const data = resolve(root, 'target/rubikscan-local');
 const checking = process.argv.includes('--check');
 const skipBuild = process.argv.includes('--skip-build');
 if (process.argv.slice(2).some(arg => !['--check', '--skip-build'].includes(arg))) throw Error('Unknown argument');
+mkdirSync(resolve(root, 'target'), { recursive: true });
+// A CI check must initialize its own chain, even when a cache leaves an empty
+// persistent directory behind. init-testnet requires a nonexistent destination.
+const data = checking
+  ? resolve(mkdtempSync(resolve(root, 'target/rubikscan-check-')), 'network')
+  : resolve(root, 'target/rubikscan-local');
 const env = { ...process.env, RUBIK_EXPLORER_MODE: 'live', RUBIK_MINING_MODE: 'live', RUBIK_NODE_URL: 'http://127.0.0.1:42001' };
 env.RUBIK_MINING_CONTROL_TOKEN = randomBytes(32).toString('hex');
 env.RUBIK_MINING_NODE_URL = 'http://127.0.0.1:42002';
@@ -80,8 +85,12 @@ try {
     await launch('cargo', ['build', '--locked', '-p', 'rubik-node'], root).done;
     await launch(process.execPath, [next, 'build'], app).done;
   }
-  mkdirSync(resolve(root, 'target'), { recursive: true });
   if (!existsSync(data)) await launch(binary, ['init-testnet', data], root).done;
+  for (const name of ['transfer-http.json', 'node1.json', 'node2.json', 'node3.json']) {
+    if (!existsSync(resolve(data, name))) {
+      throw Error(`Incomplete local testnet: ${data} is missing ${name}. Preserve existing data and inspect it; use npm run test:live for a fresh isolated check.`);
+    }
+  }
   const fixture = JSON.parse(readFileSync(resolve(data, 'transfer-http.json'), 'utf8'));
   const minerConfig = JSON.parse(readFileSync(resolve(data, 'node2.json'), 'utf8'));
   env.RUBIK_MINER_ADDRESS ||= Buffer.from(minerConfig.miner).toString('hex');

@@ -4,7 +4,7 @@ use futures::StreamExt;
 use libp2p::{
     connection_limits, mdns, noise,
     request_response::{self, ProtocolSupport},
-    swarm::{behaviour::toggle::Toggle, dial_opts::DialOpts, NetworkBehaviour, SwarmEvent},
+    swarm::{dial_opts::DialOpts, SwarmEvent},
     tcp, yamux, Multiaddr, PeerId, StreamProtocol, Swarm, SwarmBuilder,
 };
 use rubik_core::{Block, Genesis, Hash, Transaction};
@@ -69,12 +69,22 @@ pub(crate) struct Response {
     next_tx_offset: usize,
 }
 
-#[derive(NetworkBehaviour)]
-pub(crate) struct Behaviour {
-    exchange: request_response::json::Behaviour<Request, Response>,
-    discovery: Toggle<mdns::tokio::Behaviour>,
-    limits: connection_limits::Behaviour,
+mod composite {
+    // libp2p's derive wraps uninhabited connection-limit events. Rust 1.100
+    // diagnoses these generated conversions. Keep the exception inside this
+    // macro-only module; handwritten networking code retains the lint.
+    #![allow(unreachable_code)]
+    use super::{connection_limits, mdns, request_response, Request, Response};
+    use libp2p::swarm::{behaviour::toggle::Toggle, NetworkBehaviour};
+
+    #[derive(NetworkBehaviour)]
+    pub(crate) struct Behaviour {
+        pub(super) exchange: request_response::json::Behaviour<Request, Response>,
+        pub(super) discovery: Toggle<mdns::tokio::Behaviour>,
+        pub(super) limits: connection_limits::Behaviour,
+    }
 }
+use composite::{Behaviour, BehaviourEvent};
 
 struct Peer {
     checked: bool,
@@ -144,7 +154,7 @@ impl Network {
             )
             .map_err(|e| e.to_string())?
             .with_behaviour(|_| behaviour)
-            .map_err(|e| e.to_string())?
+            .unwrap_or_else(|never| match never {})
             .with_swarm_config(|c| {
                 c.with_idle_connection_timeout(Duration::from_secs(120))
                     .with_max_negotiating_inbound_streams(8)
