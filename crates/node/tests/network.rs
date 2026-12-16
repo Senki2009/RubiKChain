@@ -873,12 +873,12 @@ async fn partition_with_conflicting_spend(timed: bool) {
     })
     .await
     .expect("TCP partition did not disconnect peers");
-    let orphan = Transaction::sign(&key, cfg_a.genesis.chain_id, [43; 32], 125_000_000, 3, 0);
-    let winner = Transaction::sign(&key, cfg_a.genesis.chain_id, [44; 32], 250_000_000, 7, 0);
-    a.submit(serde_json::to_vec(&orphan).unwrap())
+    let spend_a = Transaction::sign(&key, cfg_a.genesis.chain_id, [43; 32], 125_000_000, 3, 0);
+    let spend_b = Transaction::sign(&key, cfg_a.genesis.chain_id, [44; 32], 250_000_000, 7, 0);
+    a.submit(serde_json::to_vec(&spend_a).unwrap())
         .await
         .unwrap();
-    b.submit(serde_json::to_vec(&winner).unwrap())
+    b.submit(serde_json::to_vec(&spend_b).unwrap())
         .await
         .unwrap();
     a.set_mining(true).await.unwrap();
@@ -942,27 +942,45 @@ async fn partition_with_conflicting_spend(timed: bool) {
     assert!(b.account([43; 32]).await.unwrap().is_none());
 
     // Restore only the transport; both miners are enabled and neither actor restarts.
+    // B leads now, but timer frequency does not reserve its victory: CPU/disk
+    // scheduling and importing the competing fork can let A overtake it. Require
+    // agreement on exactly one spend, then audit the actual settled winner.
     link.set_connected(true).await;
-    timeout(Duration::from_secs(45), async {
+    let mut last_observation = None;
+    let reconnected = timeout(Duration::from_secs(45), async {
         loop {
             let sa = a.status().await.unwrap();
             let sb = b.status().await.unwrap();
-            if sa.peers == 1
+            let recipients_a = (
+                a.account([43; 32]).await.unwrap().map(|v| v.balance),
+                a.account([44; 32]).await.unwrap().map(|v| v.balance),
+            );
+            let recipients_b = (
+                b.account([43; 32]).await.unwrap().map(|v| v.balance),
+                b.account([44; 32]).await.unwrap().map(|v| v.balance),
+            );
+            let ready = sa.peers == 1
                 && sb.peers == 1
                 && sa.height > isolated_a.height
                 && sb.height > isolated_b.height
-                && a.account([44; 32])
-                    .await
-                    .unwrap()
-                    .is_some_and(|v| v.balance == 250_000_000)
-            {
+                && recipients_a == recipients_b
+                && matches!(
+                    recipients_a,
+                    (Some(125_000_000), None) | (None, Some(250_000_000))
+                );
+            last_observation = Some((sa, sb, recipients_a, recipients_b));
+            if ready {
                 break;
             }
             sleep(Duration::from_millis(20)).await;
         }
     })
-    .await
-    .expect("live miners did not reconnect and adopt the winning spend");
+    .await;
+    assert!(
+        reconnected.is_ok(),
+        "live miners did not reconnect and agree on one spend; \
+         isolated A={isolated_a:?}, B={isolated_b:?}; last={last_observation:?}"
+    );
     a.set_mining(false).await.unwrap();
     b.set_mining(false).await.unwrap();
     timeout(Duration::from_secs(15), async {
@@ -973,6 +991,11 @@ async fn partition_with_conflicting_spend(timed: bool) {
     .await
     .expect("paused miners did not settle on the same tip");
     let final_status = a.status().await.unwrap();
+    let (winner, orphan) = if a.account([43; 32]).await.unwrap().is_some() {
+        (&spend_a, &spend_b)
+    } else {
+        (&spend_b, &spend_a)
+    };
     for handle in [&a, &b] {
         let status = handle.status().await.unwrap();
         assert_eq!(status.tip, final_status.tip);
@@ -981,14 +1004,19 @@ async fn partition_with_conflicting_spend(timed: bool) {
         if !timed {
             assert_eq!(status.chainwork, u128::from(final_status.height) * 2);
         }
-        assert!(status.chainwork >= isolated_b.chainwork);
+        assert!(status.chainwork >= isolated_a.chainwork.max(isolated_b.chainwork));
         assert_eq!(status.next_target, final_status.next_target);
         assert_eq!(status.last_timestamp, final_status.last_timestamp);
         assert_eq!(status.pending, 0, "conflicting orphan must not be requeued");
-        assert!(handle.account([43; 32]).await.unwrap().is_none());
+        assert!(handle.account(orphan.recipient).await.unwrap().is_none());
         assert_eq!(
-            handle.account([44; 32]).await.unwrap().unwrap().balance,
-            250_000_000
+            handle
+                .account(winner.recipient)
+                .await
+                .unwrap()
+                .unwrap()
+                .balance,
+            winner.amount
         );
         assert_eq!(handle.account(sender).await.unwrap().unwrap().nonce, 1);
         handle.shutdown().await.unwrap();
