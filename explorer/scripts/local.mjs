@@ -73,6 +73,25 @@ async function read(resource, id) {
   assert.equal(result.ok, true, JSON.stringify(result));
   return result.data;
 }
+async function nodeMining(index, enabled) {
+  const state = await json(`http://127.0.0.1:${42000 + index}/v1/mining`, {
+    headers: { Authorization: `Bearer ${env.RUBIK_MINING_CONTROL_TOKEN}`, 'Content-Type': 'application/json' },
+    ...(enabled === undefined ? {} : { method: 'POST', body: JSON.stringify({ enabled }) }),
+  });
+  if (enabled !== undefined) assert.equal(state.enabled, enabled);
+  return state;
+}
+async function settledNetwork() {
+  return until(async () => {
+    const states = await Promise.all([1, 2, 3].map(index => json(`http://127.0.0.1:${42000 + index}/v1/status`)));
+    for (const state of states) {
+      assert.equal(state.tip, states[0].tip, 'Paused nodes must agree on the tip');
+      assert.equal(state.state_root, states[0].state_root, 'Paused nodes must agree on state');
+      assert.equal(state.chainwork, states[0].chainwork, 'Paused nodes must agree on work');
+    }
+    return states[0];
+  }, 'paused network convergence');
+}
 try {
   for (const port of [3000, 41001, 41002, 41003, 42001, 42002, 42003]) {
     await new Promise((ok, fail) => {
@@ -142,6 +161,21 @@ try {
   assert.equal(configured.tick_ms, 250);
   assert.equal(configured.hashes_per_tick, 512);
   await json(controlUrl, { method: 'POST', headers: controlHeaders, body: JSON.stringify({ tick_ms: control.tick_ms, hashes_per_tick: control.hashes_per_tick, enabled: control.enabled }) });
+
+  // Start/Stop above runs with live competing miners. Cross-resource assertions
+  // below need a settled chain: a previously observed inclusion can be orphaned
+  // during those controls. Pause every owned node and let one miner confirm the
+  // fixture (including automatic orphan requeue) before taking the final snapshot.
+  const miningBeforeSnapshot = await Promise.all([1, 2, 3].map(index => nodeMining(index)));
+  for (const index of [1, 2, 3]) await nodeMining(index, false);
+  await settledNetwork();
+  await nodeMining(2, true);
+  await until(async () => {
+    const accounts = await Promise.all([1, 2, 3].map(index => json(`http://127.0.0.1:${42000 + index}/v1/accounts/${fixture.recipient}`)));
+    return accounts.every(value => value.balance === '100');
+  }, 'fixture confirmation on every node');
+  await nodeMining(2, false);
+  const settled = await settledNetwork();
   assert.equal((await read('address', fixture.recipient)).balance, '100');
   const page = await read('blocks');
   assert.ok(page.items.length > 0);
@@ -181,6 +215,12 @@ try {
   assert.equal(pool.items.some(item => item.id === id), false);
   assert.ok(pool.total >= pool.items.length);
   assert.ok((await read('block', tx.block)).transactions.some(item => item.id === id));
+  assert.equal((await read('status')).tip, settled.tip, 'Read checks must keep the paused tip');
+  // Exercise restoration in --check too, so the persistent launcher's behavior
+  // is covered before the isolated processes are stopped.
+  for (const index of [1, 2, 3]) await nodeMining(index, miningBeforeSnapshot[index - 1].enabled);
+  const restoredMining = await Promise.all([1, 2, 3].map(index => nodeMining(index)));
+  assert.deepEqual(restoredMining.map(state => state.enabled), miningBeforeSnapshot.map(state => state.enabled));
   console.log(`LIVE CHECK PASSED: node, blocks, transaction ${id}, address, mining panel.\nRubikScan: http://localhost:3000/explorer\nMining: http://localhost:3000/mining\nCtrl+C stops this stack; databases are preserved.`);
   if (checking) stop();
 } catch (error) { console.error(error); stop(1); }
