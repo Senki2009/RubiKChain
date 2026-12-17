@@ -60,16 +60,26 @@ async fn address(handle: &Handle) -> String {
     .unwrap()
 }
 async fn wait_tip(handle: &Handle, tip: rubik_core::Hash) {
-    timeout(Duration::from_secs(15), async {
+    // A peer cooldown alone lasts 30 seconds. Leave a bounded recovery window
+    // for redial plus durable imports on slower CI disks; this is not an SLA.
+    let mut last = None;
+    let result = timeout(Duration::from_secs(60), async {
         loop {
-            if handle.status().await.unwrap().tip == tip {
+            let status = handle.status().await.unwrap();
+            let ready = status.tip == tip;
+            last = Some(status);
+            if ready {
                 return;
             }
             sleep(Duration::from_millis(30)).await;
         }
     })
-    .await
-    .expect("node failed to synchronize tip");
+    .await;
+    assert!(
+        result.is_ok(),
+        "node failed to synchronize tip {}; last={last:?}",
+        hex::encode(tip)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -940,6 +950,46 @@ async fn partition_with_conflicting_spend(timed: bool) {
     );
     assert!(a.account([44; 32]).await.unwrap().is_none());
     assert!(b.account([43; 32]).await.unwrap().is_none());
+
+    // Build the split quickly, then bound production during recovery. At 1-bit
+    // difficulty, 30/60ms timers can produce blocks faster than a debug Windows
+    // node durably imports the competing fork. Keep both miners enabled and
+    // require further live progress below; sustained throughput is a separate test.
+    if !timed {
+        let token = "a".repeat(64); // Public test-only capability.
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap();
+        for handle in [&a, &b] {
+            let server = rubik_node::api::start_with_control(
+                handle.clone(),
+                rubik_node::api::ApiConfig {
+                    listen: "127.0.0.1:0".parse().unwrap(),
+                    allowed_origins: vec![],
+                },
+                &cfg_a.genesis,
+                Some(token.clone()),
+            )
+            .await
+            .unwrap();
+            let state: serde_json::Value = client
+                .post(format!("http://{}/v1/mining", server.address))
+                .bearer_auth(&token)
+                .json(&serde_json::json!({"tick_ms": 1000}))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(state["enabled"], true);
+            assert_eq!(state["tick_ms"], 1000);
+            server.shutdown().await.unwrap();
+        }
+    }
 
     // Restore only the transport; both miners are enabled and neither actor restarts.
     // B leads now, but timer frequency does not reserve its victory: CPU/disk
