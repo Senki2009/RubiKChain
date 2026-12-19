@@ -354,8 +354,64 @@ The updated analyzer and option parser pass all 34 JavaScript tests. A subsequen
 `--minutes 5 --drain-seconds 600` validation attempt reached its four initial
 audited checkpoints (63, 123, 182, 243), but its execution session was interrupted
 before completion. Its saved `target/network-soak-yiU8kL/report.json` still says
-`running`; none of its sampled processes remained when inspected. Thus neither
-that attempt nor the larger drain budget has a completed live-run verdict yet.
+`running`; none of its sampled processes remained when inspected. Neither
+interrupted attempt supplies a completed live-run verdict. The completed repeat
+below uses the larger drain budget and has its own report.
+
+## Completed thirty-minute run — 2026-12-16
+
+`node scripts/check-network-soak.mjs --minutes 30 --drain-seconds 600` passed on
+Windows in **1859.737 seconds**, including final confirmation draining, auditing
+and database restart. The requested thirty-minute window includes the initial
+four checkpoints (heights 62, 123, 182 and 242). Continuous mining after those
+checkpoints began about 254 seconds into the run. New submissions stopped at
+30 minutes; the final payment reached three observed confirmations about 36.9
+seconds later, within the selected 600-second drain budget.
+This drain was also shorter than 180 seconds: the repeat establishes a successful
+run with the new option, not that a larger budget guarantees success or caused it.
+
+The final chain reached height **542**, cumulative work **91,807,844**, and nine
+retarget boundaries. Both miners contributed: 282 and 260 canonical blocks.
+All **139 transfers** resolved to the same canonical inclusion heights on all
+three nodes before and after reopening their databases. The last transfer was
+included at height 540. Independent replay checked header hashes, PoW, targets,
+work, signatures, transaction commitments and every state commitment.
+
+Issuance was 5420 test RubikCoin. Fees totaled 11,120 atomic units: 6966 matured
+and 4154 remained locked. Available balances totaled 4419.99995846 coins and
+locked rewards 1000.00004154, preserving issuance exactly. The recipient held
+139.00009591 coins. Final database replay preserved the head, reward state,
+balances, nonces and transaction indexes; mining remained paused after restart.
+
+All 122 resource sampling rounds succeeded, producing 356 observations across
+eight process generations. Sampled resident memory ranged from 20,140,032 to
+31,318,016 bytes (about 19.2–29.9 MiB). The longer-lived instances showed:
+
+| Node / generation | Sampled heights | Samples | First RSS, bytes | Last RSS, bytes | Delta, bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| source / 2 | 138–542 | 111 | 23,199,744 | 31,318,016 | 8,118,272 |
+| observer / 2 | 138–542 | 111 | 22,003,712 | 28,966,912 | 6,963,200 |
+| late / 1 | 77–542 | 116 | 21,544,960 | 29,364,224 | 7,819,264 |
+
+The late miner's sampled maximum was 30,089,216 bytes. Database allocation reached
+2,641,920 bytes on each miner and stayed at 1,589,248 bytes on the observer.
+All owned processes exited. Other development checks shared the host during this
+run; the figures are observations, not throughput or resource-limit benchmarks.
+The retained-snapshot limitation above remains.
+
+The [unaltered JSON report](evidence/network-soak-2026-12-16.json) is committed
+for review. Its SHA-256 is
+`edf71c8c7ed3d533fec9cf35e788936b943225ca1cd90371ef4dd8469886d57b`.
+It records source revision `2b13142a35d8409e4d423a17c92e2e94a346fc98`, a clean
+tracked tree at launch, and the executable/harness/audit hashes. Later CI fixes
+were not part of that executable. This is one local Windows run; it does not
+replace the earlier failed run or establish a Linux soak result.
+
+Reproduce the resource summary without running a node:
+
+```sh
+node scripts/summarize-network-resources.mjs docs/evidence/network-soak-2026-12-16.json
+```
 
 ## Limits and next work
 
@@ -365,7 +421,7 @@ clock manipulation or GPU performance. The separate deterministic partition and
 clock tests cover their specific failure cases. Next steps are longer monitored
 runs with sustained transfers and multiple miners, repeatable failure injection,
 resource budgets based on measurements, and separate-machine deployment checks.
-First repeat the thirty-minute end-to-end scenario with an explicitly selected
-drain budget. Retained-state diagnostics and bounded reconstruction/cache design
+The completed thirty-minute repeat above closes that bounded end-to-end check.
+Retained-state diagnostics and bounded reconstruction/cache design
 should precede claims of bounded memory; eviction must not reject otherwise valid
 deep reorganizations or break historical queries and restart.

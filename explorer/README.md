@@ -23,10 +23,12 @@ See [MINING_DASHBOARD_API.md](../MINING_DASHBOARD_API.md) for the implemented
 contract, limitations and future backend requirements. Mining browser tests run
 with `npx playwright test --config playwright.mining.config.ts`.
 
-A read-only RubikChain block explorer and the existing RubikChain landing page.
+A RubikChain website with a read-only block explorer, local mining controls,
+a wallet preparation/submission flow and a landing page.
 Next.js App Router, strict TypeScript, Tailwind CSS, TanStack Query/Table, Recharts,
-Lucide and Zod. The Rust node implements fixed-difficulty SHA-256 Proof-of-Work,
-not Proof-of-Stake. This application does not modify the Rust core.
+Lucide and Zod. The Rust node implements SHA-256 Proof-of-Work: fixed difficulty
+by default, with an opt-in timed genesis and bounded retarget. Website controls
+do not change consensus rules. See the [project demonstration guide](../docs/demo.md).
 
 ## Local development
 
@@ -127,7 +129,15 @@ Ports 3000, 41001–41003 and 42001–42003 must be free. Databases and logs liv
 `../target/rubikscan-local/` and survive restart. Ctrl+C stops the launched
 processes. `npm run local -- --skip-build` reuses existing builds; use this only
 when source has not changed. `npm run test:live` runs the same integration check
-and stops all processes on completion, returning a nonzero exit code on failure.
+in a fresh `target/rubikscan-check-*/network` directory, without using the persistent
+local chain. It stops all processes on completion and returns a nonzero exit code
+on failure. An incomplete persistent directory is reported for inspection rather
+than silently overwritten.
+Startup checks exercise the controls while miners run, then temporarily pause
+the owned nodes and synchronize their heads for cross-resource assertions. One
+miner confirms the fixture if it was orphaned. The launcher checks the paused
+snapshot and restores each node's previous enabled state before leaving the
+normal local stack running; `test:live` verifies restoration and then stops it.
 These commands are for a local development testnet with public keys and test
 coins, not a public network deployment.
 
@@ -212,7 +222,9 @@ recompute commitments or independently prove canonical inclusion. Reads are not
 atomic snapshots. PoW confirmations can change after reorganizations; absence is
 unknown, not a rejected transaction. Recent transfers cover up to four nonempty
 blocks on the displayed page, not the whole chain or mempool. The address balance
-does not include pending transfers. There is no wallet, private-key flow or write API.
+does not include pending transfers. The explorer routes are read-only. The separate
+`/wallet` flow prepares requests and submits explicitly reviewed, signed transfers;
+private keys and signing remain in the CLI. `/mining` has separate local controls.
 
 Future work: pinned snapshot
 reads, backend-derived time statistics for timed networks, event streaming with sequence/reorg semantics, and independent

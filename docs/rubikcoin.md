@@ -71,18 +71,21 @@ public fixture miner. Query `http://127.0.0.1:42021/v1/monetary` for exact atomi
 issuance data; `/v1/accounts/{address}` includes `locked_rewards` alongside balance.
 Keep operator control disabled unless separately configured as documented.
 
-## Deliberately not activated
+## Default policy and current scope
 
-60 seconds is the planned target, **not an enforced block interval**. This testnet
-still uses fixed difficulty and has no timestamps or difficulty adjustment.
-Halving timing is in blocks; calendar-time estimates are not guarantees. Mainnet
-requires timestamps/retarget rules, network testing and a fresh genesis, not a
-configuration switch on the old chain. GPU workers, pools, fiat valuation and a
-public issuance launch are outside this milestone. Explorer formatting and reward
-history views must consume the new metadata before claiming coin-denominated views.
+The default RubikCoin genesis and `local:coin` website preset use fixed difficulty
+without timestamps or retargeting. A 60-second target applies only to the separate
+timed policy below; it is **not an enforced block interval**. Halvings are defined
+in blocks, so calendar-time estimates are not guarantees.
+
+The live website consumes the monetary metadata for exact coin amounts,
+spendable balances and locked rewards. The [demo guide](demo.md) covers that flow.
+An [experimental CUDA worker](cuda-prototype.md) is a separate mining client; it
+does not change issuance or maturity. Pools, fiat valuation and public issuance
+are not implemented. A public network still requires broader validation,
+operational preparation and a fresh genesis, not a switch on an existing chain.
 
 ## Timed genesis option
 
-The fixed-difficulty statement above describes the default RubikCoin genesis.
 An additional `timing` genesis field enables the separately versioned experimental
 retarget policy. See [timing.md](timing.md); the old genesis is never migrated.

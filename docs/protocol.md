@@ -1,9 +1,15 @@
-# RubiKChain v1 — fixed-difficulty Proof-of-Work
+# RubiKChain v1 — base protocol and extensions
 
 Normative for this implementation. All monetary amounts and nonces are u64.
 Integers are unsigned little-endian unless stated otherwise. H is single SHA-256.
 Prefixes are literal UTF-8 without terminators; || means byte concatenation.
 JSON is a storage/transport representation, never the canonical hash input.
+
+The base rules below describe legacy **fixed-difficulty, fees-only** genesis.
+The opt-in [RubikCoin policy](rubikcoin.md) replaces its supply/reward rules and
+state/genesis commitments; [timed consensus](timing.md) adds timestamped headers
+and a derived target. The selected genesis determines which rules apply. These
+extensions require a separate chain/database, not an in-place migration.
 
 ## Transactions and state
 
@@ -104,6 +110,14 @@ Genesis identity and ancestry are checked on exchange; peers cannot supply a
 trusted state snapshot or trusted chainwork. See [network.md](network.md) for
 framing, batch and peer limits. This transport addition does not change the
 RubiKChain v1 ledger format or require a new database.
+
+## RubikCoin monetary extension
+
+`rubik_coin_v1` requires empty genesis allocations and adds native issuance,
+height-based halvings and locked rewards. Unlike the base rules above, fees are
+locked together with subsidy for 100 blocks. Its state commitment includes
+issuance and pending rewards. See [the full monetary specification](rubikcoin.md)
+for exact encodings, the 42-million cap and integer rounding.
 
 ## Timed testnet extension
 

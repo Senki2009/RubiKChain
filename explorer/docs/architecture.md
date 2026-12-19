@@ -1,4 +1,8 @@
-# Architecture
+# Explorer architecture
+
+This page describes the read-only RubikScan routes. The same website also hosts
+separate [wallet](wallet.md) and [mining](../../MINING_DASHBOARD_API.md) flows.
+See the [whole-system architecture](../../docs/architecture.md) for their boundaries.
 
 ```text
 Server route/layout → client query boundary → same-origin GET /api/explorer
@@ -37,7 +41,9 @@ The same-origin route accepts only known read resources with validated identifie
 The upstream origin is configured server-side, rejects credentials/redirects and
 has a four-second timeout, a 2 MiB body cap and caller cancellation. It validates
 all consumed fields through Zod string/object parsers and protocol bounds and
-cross-field checks. No write proxy, keys, wallet, or destination URL input exists.
+cross-field checks. This explorer adapter has no write proxy, private-key input
+or caller-selected destination URL. Wallet preparation/submission and local
+mining controls use separate routes and access checks.
 
 Snapshots are independent observations, not an atomic multi-resource view. A changed
 tip can indicate either new blocks or a reorganization; the UI never claims which.

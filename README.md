@@ -5,7 +5,7 @@
 [![Rust CI](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml)
 [![Explorer CI](https://github.com/Senki2009/RubiKChain/actions/workflows/explorer.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/explorer.yml)
 
-[Русский](README.ru.md) · [Quick start](#quick-start) · [RubikCoin](#rubikcoin) · [Roadmap](#roadmap) · [API](docs/api.md)
+[Русский](README.ru.md) · [Quick start](#quick-start) · [Demo guide](docs/demo.md) · [RubikCoin](#rubikcoin) · [Roadmap](#roadmap) · [API](docs/api.md)
 
 > **Experimental testnet software.** This is an educational implementation, not a launched mainnet or an audited system for real-value assets. Local fixtures use publicly known keys and test balances.
 
@@ -128,12 +128,33 @@ npm run test:live -- --skip-build
 
 The live check requires a built Rust node (`cargo build --locked -p rubik-node` from the repository root) and free local ports. See [testing](docs/testing.md) and [website checks](explorer/README.md) for full setup. On the original Windows workstation, `scripts/check.ps1` also configures the ignored local linker path.
 
+## Demonstrating the project
+
+The [Russian demonstration guide](docs/demo.md) provides a reproducible preflight,
+a 3–4 minute walkthrough and troubleshooting: mine a block, observe locked and
+matured rewards, sign outside the browser, confirm a transfer and reopen the same
+database. It distinguishes public test fixtures from a private encrypted wallet.
+Pair the demo with the [project brief](docs/project-brief.md), [architecture](docs/architecture.md) and
+[dated test evidence](docs/testing.md); public-network readiness remains separate.
+The [Russian defense guide](docs/defense-guide.ru.md) covers ten technical
+questions with implementation references and limits.
+
+On 16 December 2026, a local three-node, thirty-minute run confirmed 139 transfers
+and reopened every database at height 542 with matching state. The
+[measured results and raw report](docs/network-soak.md#completed-thirty-minute-run--2026-12-16)
+include limits and resource observations.
+
+![RubickWallet connected to a real local test node](docs/screenshots/wallet-live-desktop.png)
+
+Local Windows browser check, 2026-12-16: confirmed test transfer and locked mining
+rewards. Public fixture account; no real-value funds. [Mobile review screen](docs/screenshots/wallet-send-mobile.png).
+
 ## Roadmap
 
 These are planned engineering stages, not a release-date commitment.
 
 1. **Validate timed consensus.** The opt-in implementation is available; expand adversarial clock/retarget simulations and multi-node partition tests before treating it as a public-network policy.
-2. **Worker endurance testing.** Local 4/8-process checks cover capacity, expiry, duplicate submissions and Stop/restart. Timed worker and TCP/Noise checks cover epoch boundaries, clock jumps, opposite retargets and fork recovery. [Repeated partition recovery](docs/testing.md#repeated-partitions-with-payments-on-both-branches) checks three cycles, 18 payments, merging pending and orphaned nonce sequences, relay and exact fee maturity with alternating winning miners. A [three-process multi-epoch check](docs/network-soak.md) adds real-time mining, observer catch-up, restart and resource reports. Its bounded mode checks ten signed payments; [timed load](docs/network-soak.md#timed-transfer-load) continues payments for a configurable 5–60-minute observation window, with full state replay and resource summaries for each process generation. A [thirty-minute observation](docs/network-soak.md#thirty-minute-observation-and-drain-timeout--2026-12-15) reached 549 blocks and 145 transfers but timed out waiting for the final payment's third confirmation; paused replay verified the stored state. Final waiting is now configurable with `--drain-seconds`. Repeat that scenario with an explicit budget; multi-hour endurance, bounded historical-state storage, combined faults and separate-machine tests remain. [Worker checks →](docs/worker-api.md#checks-and-limitations)
+2. **Worker endurance and memory.** Existing checks cover 4/8-worker concurrency, expiry, duplicates, restart, repeated partitions with payments, and real-time mining across several retarget epochs. [Dated soak results](docs/network-soak.md) distinguish passed, failed and interrupted runs and report resources by process generation. Next: multi-hour runs, bounded historical-state reconstruction, combined failures and separate-machine tests.
 3. **Operator verification.** Exercise restart, pause/resume, recovery and read-only phone access; keep local controls private. CPU measurements reset on restart and are not network hashrate or canonical reward totals.
 4. **GPU proof of concept.** A Windows/NVIDIA prototype matches CPU vectors and submitted blocks to isolated nodes. Next: broaden hardware testing, reduce overhead and measure performance.
 5. **Pool testnet.** Add share validation, duplicate/stale work handling, durable accounting and an explicit payout policy.

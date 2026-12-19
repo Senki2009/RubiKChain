@@ -1,5 +1,119 @@
 # Testing and reproducibility
 
+## Recovery test follow-up — 2026-12-17
+
+The completed [Rust workflow for `5447aad`](https://github.com/Senki2009/RubiKChain/actions/runs/50114890801)
+passed on **Windows and Linux**: formatting, strict workspace/all-target Clippy,
+all 104 tests on each OS, and the CLI persistence/startup checks. All 11 network
+scenarios passed in 83.20 seconds on Windows and 61.10 seconds on Linux. Results
+were reviewed on 19 December. This is one passing run of the bounded scenarios;
+it does not establish multi-hour endurance or sustained high-load recovery.
+
+The [Explorer workflow for `75f5ed5`](https://github.com/Senki2009/RubiKChain/actions/runs/49823141302)
+passed after the snapshot-race correction described below. Its
+[Rust workflow](https://github.com/Senki2009/RubiKChain/actions/runs/49823141346)
+passed on Linux. Windows passed the live partition scenario but timed out in two
+other scenarios while waiting for a fixed tip: RubikCoin conflicting-spend reorg
+and the three-node relay/restarted-observer test. The old 15-second helper did
+not include the final node status, so those logs do not identify the exact cause.
+
+Earlier [Windows diagnostics for `8d13759`](https://github.com/Senki2009/RubiKChain/actions/runs/49822039325/job/153506763023)
+showed a distinct recovery limit under aggressive test mining: both peers were
+connected with zero rejected blocks, yet still held competing spends at heights
+437 and 607 after the 45-second recovery window. Accepting either winning branch
+corrected an invalid test assumption but did not, by itself, solve that timeout.
+
+Commit `5447aad` bounds production in the fixed-difficulty recovery scenario:
+after building the split, the existing authenticated API changes both miners'
+timers to one second before reconnecting transport. Both miners remain enabled;
+the test still requires live height progress, agreement on exactly one spend,
+rollback, canonical indexes and replay within the original 45-second window.
+The timestamp-paced variant is unchanged. This tests recovery under bounded
+load; it does not establish sustained throughput at the previous 30/60ms timers.
+At one-bit difficulty, producer rate can exceed a debug node's durable import
+capacity, which remains a performance limitation.
+
+The shared fixed-tip helper now allows 60 seconds and reports its expected tip
+and last observed status. That bounded window allows for a 30-second peer cooldown,
+redial and durable imports; it is not a measured latency guarantee or proof that
+cooldown caused the earlier failures. Locally, all 11 network scenarios passed
+in 63.79 seconds on Windows with Rust 1.100.1 GNU. Formatting and workspace/
+all-target Clippy with warnings denied also passed.
+
+The [Explorer workflow for `5447aad`](https://github.com/Senki2009/RubiKChain/actions/runs/50114891040)
+passed on Ubuntu: 32 website tests, 34 worker/harness tests, TypeScript, production
+build, the fresh three-node website check, built-in CPU RubikCoin integration,
+worker protocol/load/timing checks and the external-worker website integration.
+
+## Demo verification and CI repair — 2026-12-16
+
+Local Windows checks passed: all 32 website unit tests, production build,
+TypeScript, the isolated `test:coin -- --skip-build` flow and the live-wallet
+Chromium scenario (one test, 10.9 seconds including server lifecycle). The latter
+checks a real 1.23456789-coin transfer from pending to confirmed, desktop/mobile
+overflow, axe findings and explicit API error recovery. It signs with a public
+fixture key in the test process, not an interactive user wallet. See the
+[demonstration guide](demo.md) and [captured screens](screenshots/README.md).
+
+The initial browser run passed its assertions but needed manual termination of
+its owned Next.js server because the restricted execution environment blocked
+Windows process-tree cleanup. The repeated run with that permission completed
+and cleaned up normally. This was not a change to application code.
+
+Inspection of GitHub's checks for `2b13142` found two failures: Rust 1.100.1's
+unreachable-code lint in the libp2p-generated composite behaviour and the legacy
+website check reading a missing fixture from an existing data directory. Commit
+`1cc8686` confines the generated-code lint exception to a macro-only module,
+handles the infallible builder result explicitly, and gives `test:live` a fresh
+isolated network directory. Existing incomplete local data is reported rather
+than overwritten. The strict `-D warnings` policy and connection limits remain.
+
+Rust 1.100.1 formatting, workspace/all-target Clippy and all 18 library tests passed
+locally. The fresh three-node website check also passed. A separate incomplete-
+directory fixture returned an explicit error and remained empty. Remote CI and
+the longer soak observation have separate results; these local checks alone do
+not establish either outcome.
+
+The [GitHub Explorer run for `1cc8686`](https://github.com/Senki2009/RubiKChain/actions/runs/49760966903)
+also passed on Ubuntu: website/worker unit tests, TypeScript, production build,
+fresh legacy and RubikCoin integrations, external-worker concurrency/timing
+checks and the website's external-worker flow.
+
+The [same revision's Rust CI](https://github.com/Senki2009/RubiKChain/actions/runs/49760967016)
+passed all 104 tests and CLI checks on Linux, but Windows timed out in the live
+fixed-difficulty partition scenario. The test assumed that the initially leading
+miner must retain its winning spend while both miners continued working. A
+shorter mining timer does not guarantee that under different CPU/disk scheduling.
+The scenario now accepts either actual winning spend, requires both live nodes
+to agree on exactly one, and then checks rollback, canonical indexes, replay and
+work at least as high as both isolated branches. Timeout diagnostics include
+both heads, peer/rejection counts and observed recipient balances. The original
+45-second deadline remains. This corrects a test assumption; the original CI log
+alone did not expose which node state caused its timeout.
+
+The unchanged isolated scenario passed locally in 10.11 seconds. After the test
+correction, all 11 network scenarios passed in 65.12 seconds on Windows with Rust
+1.100.1 GNU; workspace/all-target Clippy with warnings denied and formatting also
+passed. The correction is commit `8d13759`; local observations and remote runs
+remain separate evidence.
+
+The [Explorer run for `8d13759`](https://github.com/Senki2009/RubiKChain/actions/runs/49822039513)
+exposed a separate race: the fixture recipient was observed with 100 units, but
+a later unpinned read returned zero while two miners were still competing.
+The launcher had treated the earlier inclusion as a stable snapshot. Commit
+`75f5ed5` preserves the live control checks, then pauses all three owned nodes,
+waits for matching tip/state/work and lets one miner confirm the fixture on all
+nodes. It pauses again for the address/block/history/mempool assertions and
+checks that the head stays fixed. Finally it restores and verifies every previous
+mining-enabled state, including in `--check`. The complete isolated local flow
+passed after that change; no balances are mocked and no fixture is resubmitted.
+
+A separate [thirty-minute Windows soak](network-soak.md#completed-thirty-minute-run--2026-12-16)
+completed successfully on the earlier `2b13142` executable: 139 transfers,
+height 542, independent replay and all three databases reopened. Its committed
+raw report records provenance and resource observations. This does not validate
+the later code changes or establish multi-hour stability.
+
 ## Executed results - 2026-10-31
 
 On Windows x86_64, Rust 1.99.1 GNU with the local WinLibs MinGW linker:
@@ -444,6 +558,8 @@ nonce. The test checks zero peers, independent progress and separate recipient
 balances. It restores the proxy while both miners are still enabled, waits for
 automatic reconnection and adoption of the greater-work branch, then pauses both
 miners to check their settled tip, state root, chainwork and empty mempools.
+Either miner may win while they remain enabled; the live check requires agreement
+on exactly one spend, and settled work must reach both isolated branches' work.
 The losing transfer must disappear from balances and the canonical transaction
 index. Reopening both databases must reproduce identical ledgers, minted supply
 and available-plus-locked conservation.

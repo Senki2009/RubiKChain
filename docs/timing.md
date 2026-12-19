@@ -145,8 +145,11 @@ uses real loopback TCP/Noise in one process, and production has no clock overrid
 A separate combined scenario partitions two live miners, rolls back their clocks,
 mines competing branches with opposite retarget directions, and reconnects them.
 It checks that cumulative work wins over height, orphan rewards roll back, and
-mining resumes with the winning target. This covers one epoch boundary per fork;
-sustained multi-epoch behavior and separate-machine operation remain unverified.
+mining resumes with the winning target. This covers one epoch boundary per fork.
+Separate [multi-process soak checks](network-soak.md) cover real-time mining and
+payments across several epochs with replay and resource observations. Combined
+clock/partition faults over sustained multi-epoch runs and separate-machine
+operation remain unverified.
 
 A capped epoch retarget cannot guarantee stable timing under extreme hashrate
 changes, adversarial timestamp selection or majority control. Strict parent time

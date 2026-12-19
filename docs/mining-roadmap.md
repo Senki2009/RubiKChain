@@ -93,8 +93,11 @@ for each process generation. A local thirty-minute observation reached height 54
 with 145 transfers, but failed its 180-second final-confirmation deadline. A
 separate paused replay verified persisted inclusion and state; it did not provide
 the missing third confirmation or change the failed run's outcome. An explicit
-`--drain-seconds 30..900` budget is now available for duration runs. Repeat the
-longer end-to-end scenario with that budget selected before launch.
+`--drain-seconds 30..900` budget is now available for duration runs. A completed
+repeat on 2026-12-16 selected 600 seconds: all 139 transfers had three observed
+confirmations by height 542, and all three databases passed final replay and
+reopening. The [report and measurements](network-soak.md#completed-thirty-minute-run--2026-12-16)
+are available for review. Multi-hour and separate-machine validation remain open.
 The resource analyzer can restrict comparisons to sampled heights while keeping
 process generations separate. Current snapshots remain retained per accepted
 block, including side branches: bounded historical-state reconstruction/cache
