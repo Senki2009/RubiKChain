@@ -1,0 +1,189 @@
+{
+  "checked_on": "2026-12-19",
+  "artifact": "rubikchain-demo-ru.mp4",
+  "local_directory": "target/demo-recording-WGt0HP",
+  "sha256": "7bb201c9e47fecffc493fcfc507114d41a7663fc4c90e0ddb7098c11e8083197",
+  "bytes": 7144656,
+  "media": {
+    "duration_s": 205.167,
+    "width": 1920,
+    "height": 1080,
+    "fps": 30.0,
+    "vcodec": "h264"
+  },
+  "render_verified": true,
+  "rehearsal_report": "demo-rehearsal-2026-12-19.json",
+  "rehearsal_report_sha256": "4067e142686f46c6362cf36e2ab14db2b37c339e227f96cfeb10f30e82ce4222",
+  "full_decode_check_exit_code": 0,
+  "check_ok": true,
+  "passed_checks": 13,
+  "failed_checks": 0,
+  "warning_count": 2,
+  "checks": [
+    {
+      "check": "duration",
+      "status": "PASS",
+      "value": "205.17s",
+      "expected": "<= 43200s",
+      "fix": "decide with the user: cut.py keeps quality but drops content; fit.py --duration speeds up (audio pitch-preserved, motion faster)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "guidance"
+    },
+    {
+      "check": "aspect",
+      "status": "PASS",
+      "value": "16:9",
+      "expected": "16:9/9:16/1:1/4:3",
+      "fix": "fit.py --aspect 16:9 --fit pad (keeps everything, adds bars) or crop (fills the frame, loses the edges: check the subject with look.py)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "resolution",
+      "status": "PASS",
+      "value": "1920x1080",
+      "expected": "short side >= 720",
+      "fix": "upscaling will not add detail; re-export from the master",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "fps",
+      "status": "PASS",
+      "value": "30",
+      "expected": "<= 60",
+      "fix": "fit.py --fps 30 (drops half the frames of 60 fps motion; fine for talking heads, visible on sports/gaming)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "vfr",
+      "status": "PASS",
+      "value": "constant",
+      "expected": "constant",
+      "fix": "fit.py --fps N (any re-encode conforms it)",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "video codec",
+      "status": "PASS",
+      "value": "h264",
+      "expected": "h264/hevc/prores/av1/vp9",
+      "fix": "export.py --preset youtube",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "colour",
+      "status": "PASS",
+      "value": "bt709/bt709",
+      "expected": "bt709/bt709 tagged (or HDR)",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "file size",
+      "status": "PASS",
+      "value": "6.8 MB",
+      "expected": "<= 262144 MB",
+      "fix": "export.py --crf 24 or lower resolution",
+      "reason": "",
+      "kind": "format",
+      "basis": "guidance"
+    },
+    {
+      "check": "subtitles",
+      "status": "WARN",
+      "value": "none",
+      "expected": ">= 1 language-tagged subtitle track",
+      "fix": "caption.py video.mp4 --mode mux --srt subs.srt:en -o video_subs.mkv (streams are copied)",
+      "reason": "subtitles are optional, but they are the cheapest accessibility win a delivery has",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "audio",
+      "status": "WARN",
+      "value": "none",
+      "expected": "audio stream",
+      "fix": "audio.py --replace (silent uploads are often rejected)",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "black",
+      "status": "PASS",
+      "value": "0% black",
+      "expected": "<= 10% black",
+      "fix": "look.py the black spans; trim them with cut.py or re-export from the master",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "frozen",
+      "status": "PASS",
+      "value": "longest 17.8s",
+      "expected": "<= 61.6s frozen",
+      "fix": "look.py the frozen span: a still title card is fine, a stuck decode is not",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "first frame",
+      "status": "PASS",
+      "value": "luma 197, spread 89.1",
+      "expected": "spread >= 4 (not one flat colour)",
+      "fix": "",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "flashes",
+      "status": "PASS",
+      "value": "0",
+      "expected": "no single frame unlike both its neighbours",
+      "fix": "",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "identity",
+      "status": "PASS",
+      "value": "7144656:1797690311829733000",
+      "expected": "7144656:1797690311829733000",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    }
+  ],
+  "visual_inspection": {
+    "contact_sheet": "contact-sheet.png",
+    "sampled_frames": 12,
+    "additional_seconds": [
+      108,
+      172
+    ],
+    "observations": "Russian captions are readable on the lower padding and do not cover website data; public fixture key disclosure visible. Sampled frames only, not a full playback review."
+  },
+  "limitations": [
+    "No audio; Russian explanations burned into video, separate SRT retained locally.",
+    "Public fixture signer outside browser; not the interactive encrypted CLI password flow.",
+    "Single local node and process restart; not a power-loss or network-partition demonstration.",
+    "YouTube is only a format-check profile. No public upload performed."
+  ]
+}

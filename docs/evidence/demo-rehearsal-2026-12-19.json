@@ -1,0 +1,176 @@
+{
+  "status": "passed",
+  "quick": false,
+  "created_at": "2026-12-19T14:19:52.225Z",
+  "revision": "19b7ef353eafe214aa1d5fe4a0a121188f577eb9",
+  "tracked_changes": true,
+  "script_sha256": "bddf736dfc71e94de5d3b950c7c16f60ca59855f5330d42ea25837c3580fd383",
+  "binary_sha256": "8af6397d7faf610d36fd6b46f62ce97320c62e9d01922af68147061916f5f5c1",
+  "fixture": "Public seed 01 repeated 32 times; automated Node.js signer outside browser. Not the interactive CLI password flow.",
+  "difficulty_bits": 1,
+  "viewport": {
+    "width": 1600,
+    "height": 750
+  },
+  "miner": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+  "prepared_head": {
+    "chain_id": "2026110301",
+    "chainwork": "226",
+    "difficulty_bits": 1,
+    "difficulty_policy": "fixed",
+    "genesis": "469cf93d271456dff9675f08d648a791710fdb781a9728de53d7d4108db2c8ca",
+    "height": "113",
+    "initial_difficulty_bits": 1,
+    "last_timestamp": null,
+    "listen_addresses": [
+      "/ip4/127.0.0.1/tcp/59071"
+    ],
+    "next_target": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "next_work": "2",
+    "peer_id": "12D3KooWAZhqZNC3NJ7e2cR58kbf3Gk9PXgrhvAAnX9MccvVSXj9",
+    "peers": 0,
+    "pending": 0,
+    "pending_bytes": 0,
+    "rejected_messages": "0",
+    "state_root": "adca132da3ee0f3a448f3045ba3774d9183d433e135ef131ad1516ddb1ee56b4",
+    "target_block_seconds": null,
+    "tip": "45ef6c577e81d7e21da72387da038bbf846f3f28f4a24adbe15e64eca7239c74"
+  },
+  "recipient": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+  "transaction": "dd8414f0922f9a7417827d04556ddab2d6538f0838c2cfe4d648d689ae09984a",
+  "before_restart": {
+    "chain_id": "2026110301",
+    "chainwork": "426",
+    "difficulty_bits": 1,
+    "difficulty_policy": "fixed",
+    "genesis": "469cf93d271456dff9675f08d648a791710fdb781a9728de53d7d4108db2c8ca",
+    "height": "213",
+    "initial_difficulty_bits": 1,
+    "last_timestamp": null,
+    "listen_addresses": [
+      "/ip4/127.0.0.1/tcp/59071"
+    ],
+    "next_target": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "next_work": "2",
+    "peer_id": "12D3KooWAZhqZNC3NJ7e2cR58kbf3Gk9PXgrhvAAnX9MccvVSXj9",
+    "peers": 0,
+    "pending": 0,
+    "pending_bytes": 0,
+    "rejected_messages": "0",
+    "state_root": "ea72ca1ff70f2ecb124b73b230bd71242b9c5375f60665de77852521f187f49d",
+    "target_block_seconds": null,
+    "tip": "54a71b39dc5cb199c015315e3d8345248a0d63ac7054d1caecc790a49cf04c4c"
+  },
+  "account_before_restart": {
+    "address": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "balance": "123456789",
+    "exists": true,
+    "locked_rewards": "0",
+    "nonce": "0",
+    "tip": "54a71b39dc5cb199c015315e3d8345248a0d63ac7054d1caecc790a49cf04c4c",
+    "tip_height": "213"
+  },
+  "after_restart": {
+    "chain_id": "2026110301",
+    "chainwork": "426",
+    "difficulty_bits": 1,
+    "difficulty_policy": "fixed",
+    "genesis": "469cf93d271456dff9675f08d648a791710fdb781a9728de53d7d4108db2c8ca",
+    "height": "213",
+    "initial_difficulty_bits": 1,
+    "last_timestamp": null,
+    "listen_addresses": [
+      "/ip4/127.0.0.1/tcp/55796"
+    ],
+    "next_target": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "next_work": "2",
+    "peer_id": "12D3KooWAZhqZNC3NJ7e2cR58kbf3Gk9PXgrhvAAnX9MccvVSXj9",
+    "peers": 0,
+    "pending": 0,
+    "pending_bytes": 0,
+    "rejected_messages": "0",
+    "state_root": "ea72ca1ff70f2ecb124b73b230bd71242b9c5375f60665de77852521f187f49d",
+    "target_block_seconds": null,
+    "tip": "54a71b39dc5cb199c015315e3d8345248a0d63ac7054d1caecc790a49cf04c4c"
+  },
+  "video": "D:\\blockchainw\\target\\demo-recording-WGt0HP\\page@cb4539d472c90bf556cbc77245ab9a25.webm",
+  "finished_at": "2026-12-19T14:23:20.770Z",
+  "remaining_children": [],
+  "cues": [
+    {
+      "start": 0.5172707000000001,
+      "end": 14.517790499999998,
+      "text": "RubiKChain: Rust-узел и сайт с настоящими данными.\nЛокальная тестовая сеть; монеты не имеют заявленной денежной стоимости."
+    },
+    {
+      "start": 14.738526699999998,
+      "end": 26.740787700000002,
+      "text": "RubikScan показывает блоки и их коммитменты.\nВ этой записи фиксированная сложность 1; средства добыты заранее."
+    },
+    {
+      "start": 26.9859538,
+      "end": 38.98594,
+      "text": "Панель управляет одним локальным CPU-майнером.\nИнтервал работы и число попыток настраиваются отдельно."
+    },
+    {
+      "start": 39.25108109999999,
+      "end": 51.2514627,
+      "text": "Start mining: узел действительно добывает новые блоки.\nЛокальная статистика попыток не равна мощности всей сети."
+    },
+    {
+      "start": 51.3393437,
+      "end": 61.340897999999996,
+      "text": "Stop mining: добыча остановлена, узел остаётся доступен.\nПроверяем, что вершина цепи больше не меняется."
+    },
+    {
+      "start": 61.563275600000004,
+      "end": 75.5633408,
+      "text": "Кошелёк наблюдает публичный тестовый адрес.\nНаграды становятся доступными через 100 блоков; суммы точны до 8 знаков."
+    },
+    {
+      "start": 75.60006630000001,
+      "end": 87.60229090000001,
+      "text": "Готовим перевод 1.23456789 RubikCoin.\nКомиссия — 0.00000001; отправка пока не выполняется."
+    },
+    {
+      "start": 87.82411040000001,
+      "end": 101.8242534,
+      "text": "Сайт скачивает запрос на подпись.\nВ обычном процессе его подписывают локально в зашифрованном CLI-кошельке."
+    },
+    {
+      "start": 101.8774726,
+      "end": 119.8782728,
+      "text": "Здесь подписывает автоматизация публичным тестовым ключом вне браузера.\nЭто не демонстрация ввода пароля в CLI; сайт получает только signed.json."
+    },
+    {
+      "start": 120.059924,
+      "end": 136.0599743,
+      "text": "Перевод принят в mempool и ожидает включения в блок.\nУспешная отправка сама по себе не является подтверждением."
+    },
+    {
+      "start": 136.46035690000002,
+      "end": 148.4612934,
+      "text": "Возобновляем добычу. Перевод включается в настоящий блок.\nПри реорганизации цепи подтверждения могут измениться."
+    },
+    {
+      "start": 148.7586492,
+      "end": 162.759424,
+      "text": "В истории отображается подтверждённый перевод.\nСредства отправителя и комиссия учтены в каноническом состоянии."
+    },
+    {
+      "start": 162.8917063,
+      "end": 174.8914405,
+      "text": "По ID тот же перевод находится в обозревателе.\nСайт доверяет данным подключённого узла, не доказывает включение независимо."
+    },
+    {
+      "start": 175.2604687,
+      "end": 191.26154870000002,
+      "text": "Rust-процесс перезапущен с той же базой.\nСовпали tip, высота, корень состояния, работа и баланс; майнинг на паузе."
+    },
+    {
+      "start": 191.40326910000002,
+      "end": 203.4039325,
+      "text": "Учебный прототип: mainnet не запущен.\nСледующие задачи — ограничение памяти, долгие прогоны и отдельные машины."
+    }
+  ]
+}

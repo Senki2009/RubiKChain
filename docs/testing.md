@@ -1,5 +1,29 @@
 # Testing and reproducibility
 
+## Recorded real-node walkthrough — 2026-12-19
+
+A local Windows/Chromium rehearsal passed against the production website build
+and an isolated fixed-difficulty RubikCoin node. It exercised the actual Start/
+Stop buttons, downloaded a transfer request, signed it outside the browser with
+a public fixture key, submitted it explicitly, observed pending then confirmed,
+and reopened the node database. Tip, height 213, state root, accumulated work and
+the recipient's exact 1.23456789 balance matched after restart; mining was paused.
+All owned node/site processes exited and no page JavaScript errors were observed.
+
+The [unaltered rehearsal report](evidence/demo-rehearsal-2026-12-19.json) records
+base revision `19b7ef3`, the recording script and executable hashes, changed-tree
+status, transaction ID, before/after observations and 15 timed explanatory cues.
+The [recording guide](video-demo.md) describes the conditions and reproduction.
+The initial quick rehearsal found a missing authorization header in the new
+recording script's mining-state read; the corrected quick and full runs passed.
+This is local evidence, not a new network soak or an interactive CLI password test.
+Rust build, website production build, TypeScript and recording-script syntax
+checks also passed. Separate [video delivery checks](evidence/demo-video-2026-12-19.json)
+completed: 205.167 seconds, 1080p/30 H.264, full decode and 13 passing checks,
+no failed checks. The two warnings are intentional absent audio and absent
+selectable subtitles; Russian explanations are burned in. A 12-frame contact
+sheet and two larger frames were visually inspected, not every second of footage.
+
 ## Recovery test follow-up — 2026-12-17
 
 The completed [Rust workflow for `5447aad`](https://github.com/Senki2009/RubiKChain/actions/runs/50114890801)

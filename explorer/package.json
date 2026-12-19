@@ -17,6 +17,7 @@
     "test:coin": "node scripts/local-coin.mjs --check",
     "test:worker": "node scripts/local-coin.mjs --check --external",
     "test:gpu": "node scripts/local-coin.mjs --check --gpu",
+    "demo:record": "node scripts/record-demo.mjs",
     "test:live": "node scripts/local.mjs --check"
   },
   "dependencies": {
