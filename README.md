@@ -5,9 +5,24 @@
 [![Rust CI](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml)
 [![Explorer CI](https://github.com/Senki2009/RubiKChain/actions/workflows/explorer.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/explorer.yml)
 
-[Русский](README.ru.md) · [Quick start](#quick-start) · [Demo guide](docs/demo.md) · [RubikCoin](#rubikcoin) · [Roadmap](#roadmap) · [API](docs/api.md)
+[Русский](README.ru.md) · [Project brief](docs/project-brief.md) · [Demo](#demonstrating-the-project) · [Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Test evidence](docs/testing.md)
 
 > **Experimental testnet software.** This is an educational implementation, not a launched mainnet or an audited system for real-value assets. Local fixtures use publicly known keys and test balances.
+
+## Start here
+
+RubiKChain explores how nodes recover the same balances and transaction history
+after competing branches, interrupted connections and restarts. The repository
+contains the Rust ledger and node, a Next.js interface, and the tools used to
+exercise them together.
+
+| Explore | What you will find |
+| --- | --- |
+| [Project brief](docs/project-brief.md) | Engineering question, implementation choices and current limits |
+| [Recorded demonstration](docs/video-demo.md) | A verified **2:36 English walkthrough with narration**: mining, a transfer and restart; MP4 currently distributed separately |
+| [Architecture](docs/architecture.md) | Consensus, storage, networking and website boundaries |
+| [Testing and evidence](docs/testing.md) | Dated results, reproducible commands and observed failures |
+| [Website launch plan](docs/web-launch.md) | Planned .tech website and read-only explorer; no public deployment claimed |
 
 ## What works today
 
@@ -58,6 +73,9 @@ controlled by the same Start/Stop buttons. On supported Windows/NVIDIA hardware,
 panel; see [CUDA setup and limits](docs/cuda-prototype.md).
 [Job protocol and checks →](docs/worker-api.md)
 
+<details>
+<summary>Alternative: website and three legacy local nodes</summary>
+
 ### Website and three legacy local nodes
 
 From the repository root:
@@ -79,6 +97,11 @@ Ports `3000`, `41001–41003` and `42001–42003` must be free. Ctrl+C stops the
 
 **This launcher uses the legacy fees-only fixture network.** It does not activate RubikCoin issuance or migrate existing balances.
 
+</details>
+
+<details>
+<summary>Alternative: start a RubikCoin node without the website</summary>
+
 ### RubikCoin testnet node
 
 Use a **new output directory** from the repository root:
@@ -92,6 +115,8 @@ cargo run --locked -p rubik-node -- run target/rubikcoin-testnet/node.json
 The example mines with a public test identity, uses chain ID `2026110301`, and binds P2P/API to loopback ports `41021`/`42021`. Issuance is available at `GET http://127.0.0.1:42021/v1/monetary`. Ctrl+C stops the node. This is a separate chain, not the three-node launcher above.
 
 [Exact policy, configuration and compatibility →](docs/rubikcoin.md)
+
+</details>
 
 ## RubikCoin
 
@@ -139,9 +164,11 @@ Pair the demo with the [project brief](docs/project-brief.md), [architecture](do
 The [Russian defense guide](docs/defense-guide.ru.md) covers ten technical
 questions with implementation references and limits.
 The [recording guide](docs/video-demo.md) reproduces a real-node walkthrough with
-an explicitly disclosed public fixture signer and Russian explanatory captions.
-An [English voiceover script](docs/demo-narration.en.md) accompanies the English
-recording mode (`--lang=en`), including an English wallet and smooth scene transitions.
+an explicitly disclosed public fixture signer. The English edition includes
+narration, English UI and captions, and smooth scene transitions. Its verified
+156.6-second MP4 is distributed separately; the
+[delivery receipt](docs/evidence/demo-video-voiced-en-2026-12-20.json) and
+[narration script](docs/demo-narration.en.md) are included here.
 
 On 16 December 2026, a local three-node, thirty-minute run confirmed 139 transfers
 and reopened every database at height 542 with matching state. The
@@ -168,15 +195,21 @@ These are planned engineering stages, not a release-date commitment.
 
 ## Repository map
 
-| Path | Responsibility |
-| --- | --- |
-| `crates/core` | Deterministic execution, PoW, monetary policy and fork choice |
-| `crates/storage` | Persistent branch log and replay |
-| `crates/node` | Node actor, networking, HTTP API and configuration |
-| `crates/wallet` | Encrypted wallet and CLI |
-| `explorer` | Next.js landing page, RubikScan, mining panel and web wallet |
-| `examples` | Operator configuration examples |
-| `fuzz` | Parser fuzz targets; sustained campaigns remain planned |
+| Path | Main languages | Responsibility |
+| --- | --- | --- |
+| `crates/core` | Rust | Deterministic execution, PoW, monetary policy and fork choice |
+| `crates/storage` | Rust | Persistent branch log and replay |
+| `crates/node` | Rust | Node actor, networking, HTTP API and configuration |
+| `crates/wallet` | Rust | Encrypted wallet and CLI |
+| `explorer` | TypeScript, CSS; JavaScript tooling | Next.js landing page, RubikScan, mining panel and web wallet |
+| `scripts` | JavaScript, PowerShell | Workers, integration tests, soak reports and local setup |
+| `gpu/cuda` | CUDA, C# | Experimental GPU kernel and Windows host runner |
+| `examples` | JSON | Operator configuration examples |
+| `fuzz` | Rust | Parser fuzz targets; sustained campaigns remain planned |
+
+GitHub's language bar measures source bytes, not architectural importance or
+project completeness. JavaScript includes the test and operator tooling;
+the consensus implementation is Rust. See [how GitHub Linguist counts languages](https://github.com/github-linguist/linguist/blob/main/docs/how-linguist-works.md).
 
 ## Documentation
 
