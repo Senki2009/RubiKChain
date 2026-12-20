@@ -1,5 +1,19 @@
 # Testing and reproducibility
 
+## Narrated English edit — 2026-12-20
+
+The [voiced edit receipt](evidence/demo-video-voiced-en-2026-12-20.json) records
+a 156.6-second 1080p/30 H.264/AAC version using the supplied English narration.
+Spoken headings were removed, all 15 paragraphs retained and scene holds
+shortened without accelerating the voice. Audio overlaps inside measured
+pauses removed the initial digital-silence join warnings. Final content checks
+passed with zero detected dropouts, zero flashes, −14.4 LUFS and −1.1 dBTP;
+the final file identity also passed. One warning remains: no selectable
+subtitle stream. Scene explanations are burned in and narration SRT is local.
+Frames and a local ASR transcript were reviewed; this is not a claim of a full
+human listening review. This edit reuses the earlier rehearsal and adds no
+new core or website test coverage.
+
 ## English walkthrough and wallet language — 2026-12-20
 
 The [full English rehearsal](evidence/demo-rehearsal-en-2026-12-19.json) passed

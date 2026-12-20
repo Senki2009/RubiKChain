@@ -1,0 +1,431 @@
+{
+  "checked_on": "2026-12-20",
+  "artifact": "rubikchain-demo-en-voiced-v2.mp4",
+  "local_directory": "target/demo-voice-en-2026-12-20",
+  "sha256": "648abf37845585bd917573f7920617debfb3aa00c8185a390a68aeb40f4d08ff",
+  "bytes": 10640303,
+  "media": {
+    "duration_s": 156.6,
+    "video": {
+      "codec": "h264",
+      "profile": "High",
+      "width": 1920,
+      "height": 1080,
+      "display_aspect": "16:9",
+      "sample_aspect_ratio": "1:1",
+      "fps": 30.0,
+      "r_frame_rate": "30/1",
+      "avg_frame_rate": "30/1",
+      "variable_frame_rate_suspected": false,
+      "pix_fmt": "yuv420p",
+      "bit_depth": 8,
+      "hdr": false,
+      "hdr_signal": false,
+      "bt2020_or_hdr": false,
+      "hdr_format": null,
+      "dolby_vision": null,
+      "hdr10_static": null,
+      "color_space": "bt709",
+      "color_primaries": "bt709",
+      "color_transfer": "bt709",
+      "color_range": "tv",
+      "rotation": 0,
+      "nb_frames": 4698,
+      "duration": 156.6,
+      "tagged_duration": null,
+      "start_time": 0.0,
+      "bitrate": 343945
+    },
+    "audio": {
+      "codec": "aac",
+      "channels": 2,
+      "channel_layout": "stereo",
+      "sample_rate": 44100,
+      "bitrate": 190824,
+      "duration": 156.6,
+      "start_time": 0.0,
+      "tagged_duration": null
+    }
+  },
+  "source_audio": {
+    "duration_s": 195.552625,
+    "sha256": "3be54800f63292554f6b4931d27cd9c781fcc6c5f1eceb6c4a5c6e6469a9efe2",
+    "provided_by_user": true,
+    "original_preserved": true
+  },
+  "rehearsal_report": "demo-rehearsal-en-2026-12-19.json",
+  "edit": {
+    "scenes": 15,
+    "video_crossfade_seconds": 0.4,
+    "audio_crossfade_seconds": 0.08,
+    "audio_duration_s": 155.8,
+    "ending_hold_seconds": 0.8,
+    "voice_speed_changed": false,
+    "description": "Removed the spoken script label and numbered scene headings. Shortened existing video holds to match the 15 narration paragraphs. Audio overlaps lie within measured pauses and preserve speech timing.",
+    "alignment": [
+      {
+        "title": "A working local prototype",
+        "audio_in": 3.864,
+        "audio_out": 15.464,
+        "audio_start": 0,
+        "audio_end": 11.6,
+        "video_in": 0.6,
+        "video_out": 12.4
+      },
+      {
+        "title": "Inspecting a block",
+        "audio_in": 17.972,
+        "audio_out": 28.972,
+        "audio_start": 11.6,
+        "audio_end": 22.6,
+        "video_in": 15.8,
+        "video_out": 27.2
+      },
+      {
+        "title": "Mining controls",
+        "audio_in": 31.3985,
+        "audio_out": 38.7985,
+        "audio_start": 22.6,
+        "audio_end": 30,
+        "video_in": 31,
+        "video_out": 38.8
+      },
+      {
+        "title": "Starting mining",
+        "audio_in": 41.152,
+        "audio_out": 50.552,
+        "audio_start": 30,
+        "audio_end": 39.4,
+        "video_in": 43.2,
+        "video_out": 53
+      },
+      {
+        "title": "Stopping mining",
+        "audio_in": 52.9275,
+        "audio_out": 60.1275,
+        "audio_start": 39.4,
+        "audio_end": 46.6,
+        "video_in": 56.4,
+        "video_out": 64
+      },
+      {
+        "title": "Watching an address",
+        "audio_in": 62.633,
+        "audio_out": 73.233,
+        "audio_start": 46.6,
+        "audio_end": 57.2,
+        "video_in": 66.6,
+        "video_out": 77.6
+      },
+      {
+        "title": "Preparing a transfer",
+        "audio_in": 75.721,
+        "audio_out": 86.921,
+        "audio_start": 57.2,
+        "audio_end": 68.4,
+        "video_in": 80.6,
+        "video_out": 92.2
+      },
+      {
+        "title": "Downloading the request",
+        "audio_in": 89.5135,
+        "audio_out": 100.1135,
+        "audio_start": 68.4,
+        "audio_end": 79,
+        "video_in": 95.8,
+        "video_out": 106.8
+      },
+      {
+        "title": "Signing outside the browser",
+        "audio_in": 102.97,
+        "audio_out": 114.77,
+        "audio_start": 79,
+        "audio_end": 90.8,
+        "video_in": 110,
+        "video_out": 122.2
+      },
+      {
+        "title": "Pending is not confirmed",
+        "audio_in": 117.4665,
+        "audio_out": 128.6665,
+        "audio_start": 90.8,
+        "audio_end": 102,
+        "video_in": 128.2,
+        "video_out": 139.8
+      },
+      {
+        "title": "Including the transfer",
+        "audio_in": 131.074,
+        "audio_out": 140.274,
+        "audio_start": 102,
+        "audio_end": 111.2,
+        "video_in": 144.6,
+        "video_out": 154.2
+      },
+      {
+        "title": "Confirmed wallet history",
+        "audio_in": 142.859,
+        "audio_out": 150.059,
+        "audio_start": 111.2,
+        "audio_end": 118.4,
+        "video_in": 157,
+        "video_out": 164.6
+      },
+      {
+        "title": "Looking up the transaction",
+        "audio_in": 152.5955,
+        "audio_out": 163.9955,
+        "audio_start": 118.4,
+        "audio_end": 129.8,
+        "video_in": 171.2,
+        "video_out": 183
+      },
+      {
+        "title": "Restarting the node",
+        "audio_in": 166.5495,
+        "audio_out": 182.1495,
+        "audio_start": 129.8,
+        "audio_end": 145.4,
+        "video_in": 187.4,
+        "video_out": 203.4
+      },
+      {
+        "title": "Scope and next steps",
+        "audio_in": 185.039,
+        "audio_out": 195.439,
+        "audio_start": 145.4,
+        "audio_end": 155.8,
+        "video_in": 205.6,
+        "video_out": 217
+      }
+    ]
+  },
+  "render_verified": true,
+  "full_decode_check_exit_code": 0,
+  "content_check": [
+    {
+      "check": "duration",
+      "status": "PASS",
+      "value": "156.60s",
+      "expected": "<= 43200s",
+      "fix": "decide with the user: cut.py keeps quality but drops content; fit.py --duration speeds up (audio pitch-preserved, motion faster)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "guidance"
+    },
+    {
+      "check": "aspect",
+      "status": "PASS",
+      "value": "16:9",
+      "expected": "16:9/9:16/1:1/4:3",
+      "fix": "fit.py --aspect 16:9 --fit pad (keeps everything, adds bars) or crop (fills the frame, loses the edges: check the subject with look.py)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "resolution",
+      "status": "PASS",
+      "value": "1920x1080",
+      "expected": "short side >= 720",
+      "fix": "upscaling will not add detail; re-export from the master",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "fps",
+      "status": "PASS",
+      "value": "30",
+      "expected": "<= 60",
+      "fix": "fit.py --fps 30 (drops half the frames of 60 fps motion; fine for talking heads, visible on sports/gaming)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "vfr",
+      "status": "PASS",
+      "value": "constant",
+      "expected": "constant",
+      "fix": "fit.py --fps N (any re-encode conforms it)",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "video codec",
+      "status": "PASS",
+      "value": "h264",
+      "expected": "h264/hevc/prores/av1/vp9",
+      "fix": "export.py --preset youtube",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "colour",
+      "status": "PASS",
+      "value": "bt709/bt709",
+      "expected": "bt709/bt709 tagged (or HDR)",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "file size",
+      "status": "PASS",
+      "value": "10.1 MB",
+      "expected": "<= 262144 MB",
+      "fix": "export.py --crf 24 or lower resolution",
+      "reason": "",
+      "kind": "format",
+      "basis": "guidance"
+    },
+    {
+      "check": "audio",
+      "status": "PASS",
+      "value": "aac 2ch 44100Hz",
+      "expected": "present",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "subtitles",
+      "status": "WARN",
+      "value": "none",
+      "expected": ">= 1 language-tagged subtitle track",
+      "fix": "caption.py video.mp4 --mode mux --srt subs.srt:en -o video_subs.mkv (streams are copied)",
+      "reason": "subtitles are optional, but they are the cheapest accessibility win a delivery has",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "loudness",
+      "status": "PASS",
+      "value": "-14.4 LUFS",
+      "expected": "-14 ± 2 LUFS",
+      "fix": "loudness.py -I -14 for speech or music; leave ambience/near-silence (<= -40 LUFS) alone and say so",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "true peak",
+      "status": "PASS",
+      "value": "-1.1 dBTP",
+      "expected": "<= -1 dBTP (+0.1 dB tolerance)",
+      "fix": "loudness.py --tp -1",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "black",
+      "status": "PASS",
+      "value": "0% black",
+      "expected": "<= 10% black",
+      "fix": "look.py the black spans; trim them with cut.py or re-export from the master",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "frozen",
+      "status": "PASS",
+      "value": "longest 14.9s",
+      "expected": "<= 47.0s frozen",
+      "fix": "look.py the frozen span: a still title card is fine, a stuck decode is not",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "first frame",
+      "status": "PASS",
+      "value": "luma 197, spread 89.4",
+      "expected": "spread >= 4 (not one flat colour)",
+      "fix": "",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "flashes",
+      "status": "PASS",
+      "value": "0",
+      "expected": "no single frame unlike both its neighbours",
+      "fix": "",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "silence",
+      "status": "PASS",
+      "value": "3% silent",
+      "expected": "<= 50% below -50 dBFS",
+      "fix": "silence.py to cut the gaps, or audio.py --replace when the track is empty",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "dropouts",
+      "status": "PASS",
+      "value": "0",
+      "expected": "no digital-silence gap under 1 s with sound on both sides",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    }
+  ],
+  "check_ok": true,
+  "failed_checks": 0,
+  "warning_count": 1,
+  "identity_check": [
+    {
+      "check": "identity",
+      "status": "PASS",
+      "value": "10640303:1797768525160524900",
+      "expected": "10640303:1797768525160524900",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    }
+  ],
+  "audio_review": {
+    "method": "Local Whisper transcript review and automated content/loudness checks, not a complete human listening review.",
+    "edited_recognized_words": 417,
+    "all_15_paragraphs_present": true,
+    "spoken_headings_remaining": 0,
+    "final_dropout_check": "PASS: 0",
+    "note": "The first voiced edit produced short digital-silence join warnings. 80 ms overlaps into the surrounding pauses removed those warnings. Final finishing copies the video stream."
+  },
+  "visual_inspection": {
+    "contact_sheet": "contact-sheet-final.png",
+    "sampled_frames": 12,
+    "additional_seconds": [
+      11.6,
+      80,
+      155
+    ],
+    "additional_frames_from": "voiced-v1; the same picture was stream-copied to voiced-v2",
+    "observations": "Crossfade, English caption readability, public fixture disclosure and closing account view inspected. Sampled frames, not full playback."
+  },
+  "captions": {
+    "burned": "English scene explanations",
+    "sidecar": "narration.en.srt",
+    "selectable_track_in_mp4": false
+  },
+  "limitations": [
+    "The existing single-node public-fixture rehearsal remains the source; this edit adds no new blockchain test evidence.",
+    "One delivery warning: no selectable subtitle stream. Narration SRT is supplied separately.",
+    "No public media upload; source MP3, raw capture and earlier edits remain local."
+  ]
+}
