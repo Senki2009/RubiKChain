@@ -1,0 +1,247 @@
+{
+  "checked_on": "2026-12-20",
+  "artifact": "rubikchain-demo-en-v2.mp4",
+  "local_directory": "target/demo-recording-VE6eUJ",
+  "sha256": "901edb4d828534fc3a3fa5b4dae8ebbe31db021d3abbd611989d871b7a3fcf09",
+  "bytes": 6554258,
+  "media": {
+    "file": "target/demo-recording-VE6eUJ/rubikchain-demo-en-v2.mp4",
+    "format": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration": 204.4,
+    "start_time": 0.0,
+    "size_bytes": 6554258,
+    "bitrate": 256526,
+    "video": {
+      "codec": "h264",
+      "profile": "High",
+      "width": 1920,
+      "height": 1080,
+      "display_aspect": "16:9",
+      "sample_aspect_ratio": "1:1",
+      "fps": 30.0,
+      "r_frame_rate": "30/1",
+      "avg_frame_rate": "30/1",
+      "variable_frame_rate_suspected": false,
+      "pix_fmt": "yuv420p",
+      "bit_depth": 8,
+      "hdr": false,
+      "hdr_signal": false,
+      "bt2020_or_hdr": false,
+      "hdr_format": null,
+      "dolby_vision": null,
+      "hdr10_static": null,
+      "color_space": "bt709",
+      "color_primaries": "bt709",
+      "color_transfer": "bt709",
+      "color_range": "tv",
+      "rotation": 0,
+      "nb_frames": 6132,
+      "duration": 204.4,
+      "tagged_duration": null,
+      "start_time": 0.0,
+      "bitrate": 253622
+    },
+    "audio": null,
+    "subtitle_streams": 0,
+    "data_streams": 0,
+    "stream_counts": {
+      "video": 1,
+      "audio": 0
+    },
+    "chapters": [],
+    "tags": {},
+    "timecode": {
+      "value": null,
+      "drop_frame": null,
+      "source": null
+    },
+    "subtitle_stream_details": []
+  },
+  "render_verified": true,
+  "rehearsal_report": "demo-rehearsal-en-2026-12-19.json",
+  "rehearsal_report_sha256": "5233b1808054f13e3a080c1426caa57d6f80fd7faeb0b38cfbf00d89951d236f",
+  "full_decode_check_exit_code": 0,
+  "check_ok": true,
+  "passed_checks": 13,
+  "failed_checks": 0,
+  "warning_count": 2,
+  "checks": [
+    {
+      "check": "duration",
+      "status": "PASS",
+      "value": "204.40s",
+      "expected": "<= 43200s",
+      "fix": "decide with the user: cut.py keeps quality but drops content; fit.py --duration speeds up (audio pitch-preserved, motion faster)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "guidance"
+    },
+    {
+      "check": "aspect",
+      "status": "PASS",
+      "value": "16:9",
+      "expected": "16:9/9:16/1:1/4:3",
+      "fix": "fit.py --aspect 16:9 --fit pad (keeps everything, adds bars) or crop (fills the frame, loses the edges: check the subject with look.py)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "resolution",
+      "status": "PASS",
+      "value": "1920x1080",
+      "expected": "short side >= 720",
+      "fix": "upscaling will not add detail; re-export from the master",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "fps",
+      "status": "PASS",
+      "value": "30",
+      "expected": "<= 60",
+      "fix": "fit.py --fps 30 (drops half the frames of 60 fps motion; fine for talking heads, visible on sports/gaming)",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "vfr",
+      "status": "PASS",
+      "value": "constant",
+      "expected": "constant",
+      "fix": "fit.py --fps N (any re-encode conforms it)",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "video codec",
+      "status": "PASS",
+      "value": "h264",
+      "expected": "h264/hevc/prores/av1/vp9",
+      "fix": "export.py --preset youtube",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "colour",
+      "status": "PASS",
+      "value": "bt709/bt709",
+      "expected": "bt709/bt709 tagged (or HDR)",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "file size",
+      "status": "PASS",
+      "value": "6.3 MB",
+      "expected": "<= 262144 MB",
+      "fix": "export.py --crf 24 or lower resolution",
+      "reason": "",
+      "kind": "format",
+      "basis": "guidance"
+    },
+    {
+      "check": "subtitles",
+      "status": "WARN",
+      "value": "none",
+      "expected": ">= 1 language-tagged subtitle track",
+      "fix": "caption.py video.mp4 --mode mux --srt subs.srt:en -o video_subs.mkv (streams are copied)",
+      "reason": "subtitles are optional, but they are the cheapest accessibility win a delivery has",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "audio",
+      "status": "WARN",
+      "value": "none",
+      "expected": "audio stream",
+      "fix": "audio.py --replace (silent uploads are often rejected)",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "black",
+      "status": "PASS",
+      "value": "0% black",
+      "expected": "<= 10% black",
+      "fix": "look.py the black spans; trim them with cut.py or re-export from the master",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "frozen",
+      "status": "PASS",
+      "value": "longest 16.7s",
+      "expected": "<= 61.3s frozen",
+      "fix": "look.py the frozen span: a still title card is fine, a stuck decode is not",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    },
+    {
+      "check": "first frame",
+      "status": "PASS",
+      "value": "luma 197, spread 89.4",
+      "expected": "spread >= 4 (not one flat colour)",
+      "fix": "",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "flashes",
+      "status": "PASS",
+      "value": "0",
+      "expected": "no single frame unlike both its neighbours",
+      "fix": "",
+      "reason": "",
+      "kind": "judgement",
+      "basis": "requirement"
+    },
+    {
+      "check": "identity",
+      "status": "PASS",
+      "value": "6554258:1797749205328562200",
+      "expected": "6554258:1797749205328562200",
+      "fix": "",
+      "reason": "",
+      "kind": "format",
+      "basis": "requirement"
+    }
+  ],
+  "editing": {
+    "scenes": 15,
+    "crossfade_seconds": 0.4,
+    "caption_fade_seconds": 0.18,
+    "timeline": "edit-timeline.en.json",
+    "timeline_sha256": "1342e5cb1da4c10aaa61237ffd574010ad5b20d32eb9e03a8cf6f910fb2cee3d",
+    "narration_words": 417,
+    "voice_recorded": false
+  },
+  "visual_inspection": {
+    "contact_sheet": "contact-sheet-en.png",
+    "sampled_frames": 12,
+    "additional_seconds": [
+      14.6,
+      14.8,
+      105
+    ],
+    "observations": "English captions are readable on the lower padding; sampled crossfade and public fixture key disclosure inspected. Sampled frames only, not a full playback review."
+  },
+  "limitations": [
+    "No audio yet; English captions burned in and a separate SRT retained locally.",
+    "The first edit added a silent audio stream and failed audio delivery checks. The final v2 removes that stream with an additional H.264 encode; original footage and intermediate retained.",
+    "Public fixture signer outside browser, not an interactive CLI password demonstration.",
+    "Single local node and process restart, not a power-loss or network-partition demonstration.",
+    "The recording ran on 19 December from cc8c40c with tracked changes. Final media checks ran on 20 December. The helper was subsequently adjusted to name the intermediate output explicitly and defer delivery checks until after audio removal.",
+    "YouTube is only a format-check profile; no public upload performed."
+  ]
+}

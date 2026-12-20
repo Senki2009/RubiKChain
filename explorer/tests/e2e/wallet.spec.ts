@@ -4,6 +4,37 @@ import AxeBuilder from "@axe-core/playwright";
 const address = "a17c8e24d6b9503f".repeat(4);
 const recipient = "b29d7f35e8c0614a".repeat(4);
 
+test("English wallet keeps exact amounts and translates validation, review and offline states", async ({ page }) => {
+  await page.goto("/wallet?lang=en");
+  await expect(page.locator(".wallet")).toHaveAttribute("lang", "en");
+  await page.getByRole("button", { name: "Watch address", exact: true }).click();
+  await expect(page.locator("#address-error")).toContainText("64 hexadecimal characters");
+  await page.getByRole("button", { name: "Open demo address" }).click();
+  await expect(page.locator(".w-balance")).toHaveText("1248.75012345");
+  await page.locator("#recipient").fill(recipient);
+  await page.locator("#amount").fill("0.000000001");
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await expect(page.locator(".w-transfer [role=alert]")).toContainText("8 decimal places");
+  await page.locator("#amount").fill("0.00000001");
+  await page.getByRole("button", { name: "Review transfer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Review transfer", exact: true })).toBeFocused();
+  await expect(page.locator(".w-total")).toContainText("0.00001001");
+  await expect(page.getByRole("button", { name: "Sending unavailable" })).toBeDisabled();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await page.locator("body").innerText()).not.toMatch(/[А-Яа-яЁё]/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  }
+  await page.locator("#scenario").selectOption("offline");
+  await expect(page.locator(".w-error-panel")).toContainText("simulated connection loss");
+  expect(await page.locator("body").innerText()).not.toMatch(/[А-Яа-яЁё]/);
+  await page.getByRole("link", { name: "RU — Switch to Russian" }).click();
+  await expect(page.locator(".wallet")).toHaveAttribute("lang", "ru");
+  await expect(page.getByRole("button", { name: "Сменить адрес" })).toBeVisible();
+  await expect(page.locator("#watch-address")).toHaveValue(address);
+});
+
 test("wallet: watch, exact amounts, receive, review and failure recovery", async ({
   page,
   context,

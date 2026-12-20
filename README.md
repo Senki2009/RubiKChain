@@ -140,6 +140,8 @@ The [Russian defense guide](docs/defense-guide.ru.md) covers ten technical
 questions with implementation references and limits.
 The [recording guide](docs/video-demo.md) reproduces a real-node walkthrough with
 an explicitly disclosed public fixture signer and Russian explanatory captions.
+An [English voiceover script](docs/demo-narration.en.md) accompanies the English
+recording mode (`--lang=en`), including an English wallet and smooth scene transitions.
 
 On 16 December 2026, a local three-node, thirty-minute run confirmed 139 transfers
 and reopened every database at height 542 with matching state. The

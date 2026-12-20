@@ -9,10 +9,13 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, expect } from '@playwright/test';
+import { englishScenes, writeEnglishEdit } from './demo-english.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..'), root = resolve(app, '..');
 const quick = process.argv.includes('--quick');
-if (process.argv.slice(2).some(a => a !== '--quick')) throw Error('Only --quick is supported');
+const language = process.argv.includes('--lang=en') ? 'en' : 'ru';
+if (process.argv.slice(2).some(a => !['--quick', '--lang=en'].includes(a))) throw Error('Supported options: --quick, --lang=en');
+const ui = (ru, en) => language === 'en' ? en : ru;
 const origin = 'http://127.0.0.1:3102', api = 'http://127.0.0.1:42142';
 const binary = resolve(root, `target/debug/rubik-node${process.platform === 'win32' ? '.exe' : ''}`);
 assert.ok(existsSync(binary) && existsSync(resolve(app, '.next/BUILD_ID')), 'Build the Rust node and production website first');
@@ -25,7 +28,7 @@ const env = { ...process.env, RUBIK_NODE_URL: api, RUBIK_MINING_NODE_URL: api,
   RUBIK_MINING_CONTROL_TOKEN: token };
 const children = new Set(), cues = [], errors = [];
 let browser, context, node, page, started = 0, cancelled = false;
-const report = { status: 'running', quick, created_at: new Date().toISOString(),
+const report = { status: 'running', quick, language, created_at: new Date().toISOString(),
   revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   tracked_changes: Boolean(execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root, encoding: 'utf8' }).trim()),
   script_sha256: createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url))).digest('hex'),
@@ -64,10 +67,17 @@ async function until(fn, label, seconds = 45) {
   throw Error(`${label} timed out${last ? ': ' + last.message : ''}`);
 }
 async function hold(text, seconds = 12) {
+  const scene = language === 'en' ? englishScenes[cues.length] : null;
+  if (language === 'en') {
+    assert.ok(scene, 'English scene exists');
+    assert.doesNotMatch(await page.locator('body').innerText(), /[А-Яа-яЁё]/, 'Recorded page is entirely English');
+    text = scene.caption;
+    seconds = Math.max(seconds, Math.ceil(scene.narration.split(/\s+/).length / 2.3) + 1);
+  }
   const start = (performance.now() - started) / 1000;
   console.log(text.replaceAll('\n', ' / '));
   await delay((quick ? 0.25 : seconds) * 1000);
-  cues.push({ start, end: (performance.now() - started) / 1000, text }); save();
+  cues.push({ start, end: (performance.now() - started) / 1000, text, ...(scene ? { title: scene.title, narration: scene.narration } : {}) }); save();
 }
 async function miningPage() {
   await page.goto(origin + '/mining');
@@ -75,16 +85,17 @@ async function miningPage() {
   await page.locator('.m-mining-control').scrollIntoViewIfNeeded();
 }
 async function walletPage() {
-  await page.goto(origin + '/wallet');
+  await page.goto(origin + '/wallet' + (language === 'en' ? '?lang=en' : ''));
   await page.locator('#watch-address').fill(report.miner);
-  const connect = page.getByRole('button', { name: 'Подключить адрес', exact: true });
+  const connect = page.getByRole('button', { name: ui('Подключить адрес', 'Watch address'), exact: true });
   if (await connect.count()) await connect.click();
-  else await page.getByRole('button', { name: 'Сменить адрес', exact: true }).click();
+  else await page.getByRole('button', { name: ui('Сменить адрес', 'Change address'), exact: true }).click();
   await expect(page.locator('.w-balance')).not.toHaveText('—');
   await page.locator('.w-balance').scrollIntoViewIfNeeded();
 }
 const le = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
 function editFiles(video) {
+  if (language === 'en') return writeEnglishEdit(video, out, cues, quick);
   const time = (seconds, ass = false) => {
     const units = Math.floor(seconds * (ass ? 100 : 1000)), scale = ass ? 100 : 1000;
     return `${Math.floor(units / scale / 3600).toString().padStart(ass ? 1 : 2, '0')}:${Math.floor(units / scale / 60 % 60).toString().padStart(2, '0')}:${Math.floor(units / scale % 60).toString().padStart(2, '0')}${ass ? '.' : ','}${(units % scale).toString().padStart(ass ? 2 : 3, '0')}`;
@@ -123,7 +134,7 @@ try {
   launch(process.execPath, [resolve(app, 'node_modules/next/dist/bin/next'), 'start', '--hostname', '127.0.0.1', '--port', '3102'], 'website');
   await until(async () => (await fetch(origin + '/wallet', { signal: AbortSignal.timeout(3000) })).ok, 'website startup');
   browser = await chromium.launch({ headless: true });
-  context = await browser.newContext({ viewport: report.viewport, recordVideo: { dir: out, size: report.viewport }, reducedMotion: 'reduce' });
+  context = await browser.newContext({ viewport: report.viewport, recordVideo: { dir: out, size: report.viewport }, reducedMotion: 'reduce', locale: language === 'en' ? 'en-US' : 'ru-RU' });
   started = performance.now(); page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(origin + '/explorer');
@@ -147,15 +158,15 @@ try {
   assert.equal((await json('/v1/status')).tip, paused.tip);
   await walletPage();
   await hold('Кошелёк наблюдает публичный тестовый адрес.\nНаграды становятся доступными через 100 блоков; суммы точны до 8 знаков.', 14);
-  await page.getByRole('button', { name: 'Подготовить перевод', exact: true }).click();
+  await page.getByRole('button', { name: ui('Подготовить перевод', 'Prepare transfer'), exact: true }).click();
   const recipientKey = createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.alloc(32, 2)]), format: 'der', type: 'pkcs8' });
   report.recipient = createPublicKey(recipientKey).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
   await page.locator('#live-recipient').fill(report.recipient);
   await page.locator('#live-amount').fill('1.23456789');
   await hold('Готовим перевод 1.23456789 RubikCoin.\nКомиссия — 0.00000001; отправка пока не выполняется.', 12);
-  await page.getByRole('button', { name: 'Проверить и подготовить', exact: true }).click();
+  await page.getByRole('button', { name: ui('Проверить и подготовить', 'Review and prepare'), exact: true }).click();
   const downloadEvent = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Скачать request.json', exact: true }).click();
+  await page.getByRole('button', { name: ui('Скачать request.json', 'Download request.json'), exact: true }).click();
   const download = await downloadEvent, requestPath = resolve(out, 'request.json');
   await download.saveAs(requestPath);
   const request = JSON.parse(readFileSync(requestPath, 'utf8'));
@@ -170,14 +181,14 @@ try {
   writeFileSync(signedPath, JSON.stringify({ chain_id, sender, recipient, amount, fee, nonce, signature: signature.toString('hex') }));
   report.transaction = createHash('sha256').update(Buffer.concat([Buffer.from('rubik/txid/v1'), bytes, signature])).digest('hex');
   await page.locator('#signed-file').setInputFiles(signedPath);
-  await expect(page.getByText(/Подпись проверена/)).toBeVisible();
-  await page.getByRole('button', { name: 'Подтвердить и отправить', exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByText(ui('Подпись проверена.', 'Signature verified.'), { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: ui('Подтвердить и отправить', 'Confirm and submit'), exact: true }).scrollIntoViewIfNeeded();
   await hold('Здесь подписывает автоматизация публичным тестовым ключом вне браузера.\nЭто не демонстрация ввода пароля в CLI; сайт получает только signed.json.', 18);
-  await page.getByRole('button', { name: 'Подтвердить и отправить', exact: true }).click();
-  await expect(page.getByText('Узел принял перевод в mempool. Это ещё не подтверждение.')).toBeVisible();
-  await page.getByRole('button', { name: 'Закрыть подготовку', exact: true }).click();
-  await page.getByRole('button', { name: 'Обновить данные', exact: true }).click();
-  await expect(page.locator('tbody')).toContainText('Ожидает');
+  await page.getByRole('button', { name: ui('Подтвердить и отправить', 'Confirm and submit'), exact: true }).click();
+  await expect(page.getByText(ui('Узел принял перевод в mempool. Это ещё не подтверждение.', 'The node accepted the transfer into its mempool. This is not yet a confirmation.'))).toBeVisible();
+  await page.getByRole('button', { name: ui('Закрыть подготовку', 'Close preparation'), exact: true }).click();
+  await page.getByRole('button', { name: ui('Обновить данные', 'Refresh data'), exact: true }).click();
+  await expect(page.locator('tbody')).toContainText(ui('Ожидает', 'Pending'));
   await page.locator('tbody').scrollIntoViewIfNeeded();
   await hold('Перевод принят в mempool и ожидает включения в блок.\nУспешная отправка сама по себе не является подтверждением.', 16);
   await miningPage();
@@ -187,7 +198,7 @@ try {
   await page.getByRole('button', { name: 'Stop mining', exact: true }).click();
   await expect(page.getByText('Mining stopped', { exact: true })).toBeVisible();
   await walletPage();
-  await expect(page.locator('tbody')).toContainText('Подтверждён');
+  await expect(page.locator('tbody')).toContainText(ui('Подтверждён', 'Confirmed'));
   await page.locator('tbody').scrollIntoViewIfNeeded();
   await hold('В истории отображается подтверждённый перевод.\nСредства отправителя и комиссия учтены в каноническом состоянии.', 14);
   await page.goto(origin + `/explorer/tx/${report.transaction}`);

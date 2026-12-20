@@ -1,5 +1,36 @@
 # Testing and reproducibility
 
+## English walkthrough and wallet language — 2026-12-20
+
+The [full English rehearsal](evidence/demo-rehearsal-en-2026-12-19.json) passed
+on 19 December using a production website build and an isolated real node.
+All 15 recorded scenes were checked for Cyrillic UI text. Start/Stop, the exact
+1.23456789-coin transfer, pending/confirmed observations and database reopening
+passed. Height 202, tip, state root, accumulated work and recipient balance
+matched after restart; all owned processes exited. The report identifies base
+revision `cc8c40c` with tracked changes, not a clean final commit.
+
+The [English video receipt](evidence/demo-video-en-2026-12-20.json) records a
+204.4-second, 1080p/30 H.264 edit with 15 scenes and 0.4-second crossfades.
+Full decoding and delivery checks passed: 13 PASS, 0 FAIL, 2 WARN for absent
+audio and selectable subtitles. English captions are burned in; a separate
+SRT and a [417-word narration script](demo-narration.en.md) are available.
+The first edit's generated silent audio failed audio checks; the final v2
+removes that track. A 12-frame sheet and three larger frames were inspected,
+including a transition. This was a sampled review, not full playback.
+
+Wallet presentation now supports `/wallet?lang=en`; Russian remains the default.
+The existing 32 unit tests and the additional language helper test passed,
+as did TypeScript and the production build. Three wallet browser scenarios
+passed against an isolated production demo server, covering exact amounts,
+language switching, errors, desktop/mobile overflow and axe accessibility.
+Earlier browser runs found an accessible-label mismatch and an incorrect test
+expectation about preserved address state; both were corrected before that run.
+Windows development-server teardown hung during earlier attempts; owned
+processes were stopped and the final run used a production-server wrapper.
+No Rust or protocol changes were made, and the Rust suite was not rerun for
+this presentation change. These checks do not establish mainnet readiness.
+
 ## Recorded real-node walkthrough — 2026-12-19
 
 A local Windows/Chromium rehearsal passed against the production website build

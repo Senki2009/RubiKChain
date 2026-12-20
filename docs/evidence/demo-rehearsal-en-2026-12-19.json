@@ -1,0 +1,207 @@
+{
+  "status": "passed",
+  "quick": false,
+  "language": "en",
+  "created_at": "2026-12-19T15:11:29.482Z",
+  "revision": "cc8c40ce6c17dfcc422a81bfdcbc2041a01f3484",
+  "tracked_changes": true,
+  "script_sha256": "a106967bc1519de3d4d59de301e547e80465acbd9eeffdd1abd23840d04bb6ff",
+  "binary_sha256": "8af6397d7faf610d36fd6b46f62ce97320c62e9d01922af68147061916f5f5c1",
+  "fixture": "Public seed 01 repeated 32 times; automated Node.js signer outside browser. Not the interactive CLI password flow.",
+  "difficulty_bits": 1,
+  "viewport": {
+    "width": 1600,
+    "height": 750
+  },
+  "miner": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+  "prepared_head": {
+    "chain_id": "2026110301",
+    "chainwork": "226",
+    "difficulty_bits": 1,
+    "difficulty_policy": "fixed",
+    "genesis": "469cf93d271456dff9675f08d648a791710fdb781a9728de53d7d4108db2c8ca",
+    "height": "113",
+    "initial_difficulty_bits": 1,
+    "last_timestamp": null,
+    "listen_addresses": [
+      "/ip4/127.0.0.1/tcp/57895"
+    ],
+    "next_target": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "next_work": "2",
+    "peer_id": "12D3KooWAhSjN7dPqj1NXPVyXFag64hSzg6Cvpfy2pm4jZN5w1Yj",
+    "peers": 0,
+    "pending": 0,
+    "pending_bytes": 0,
+    "rejected_messages": "0",
+    "state_root": "adca132da3ee0f3a448f3045ba3774d9183d433e135ef131ad1516ddb1ee56b4",
+    "target_block_seconds": null,
+    "tip": "45ef6c577e81d7e21da72387da038bbf846f3f28f4a24adbe15e64eca7239c74"
+  },
+  "recipient": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+  "transaction": "dd8414f0922f9a7417827d04556ddab2d6538f0838c2cfe4d648d689ae09984a",
+  "before_restart": {
+    "chain_id": "2026110301",
+    "chainwork": "404",
+    "difficulty_bits": 1,
+    "difficulty_policy": "fixed",
+    "genesis": "469cf93d271456dff9675f08d648a791710fdb781a9728de53d7d4108db2c8ca",
+    "height": "202",
+    "initial_difficulty_bits": 1,
+    "last_timestamp": null,
+    "listen_addresses": [
+      "/ip4/127.0.0.1/tcp/57895"
+    ],
+    "next_target": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "next_work": "2",
+    "peer_id": "12D3KooWAhSjN7dPqj1NXPVyXFag64hSzg6Cvpfy2pm4jZN5w1Yj",
+    "peers": 0,
+    "pending": 0,
+    "pending_bytes": 0,
+    "rejected_messages": "0",
+    "state_root": "ea3725df21621120ae2940d2cff245caa6096c56ba01e7c25f680d4a2c4a6886",
+    "target_block_seconds": null,
+    "tip": "16e36f6ca334251c9e2a9861facb601f6f3e4c87860763a783304e19ea5625c3"
+  },
+  "account_before_restart": {
+    "address": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+    "balance": "123456789",
+    "exists": true,
+    "locked_rewards": "0",
+    "nonce": "0",
+    "tip": "16e36f6ca334251c9e2a9861facb601f6f3e4c87860763a783304e19ea5625c3",
+    "tip_height": "202"
+  },
+  "after_restart": {
+    "chain_id": "2026110301",
+    "chainwork": "404",
+    "difficulty_bits": 1,
+    "difficulty_policy": "fixed",
+    "genesis": "469cf93d271456dff9675f08d648a791710fdb781a9728de53d7d4108db2c8ca",
+    "height": "202",
+    "initial_difficulty_bits": 1,
+    "last_timestamp": null,
+    "listen_addresses": [
+      "/ip4/127.0.0.1/tcp/64725"
+    ],
+    "next_target": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "next_work": "2",
+    "peer_id": "12D3KooWAhSjN7dPqj1NXPVyXFag64hSzg6Cvpfy2pm4jZN5w1Yj",
+    "peers": 0,
+    "pending": 0,
+    "pending_bytes": 0,
+    "rejected_messages": "0",
+    "state_root": "ea3725df21621120ae2940d2cff245caa6096c56ba01e7c25f680d4a2c4a6886",
+    "target_block_seconds": null,
+    "tip": "16e36f6ca334251c9e2a9861facb601f6f3e4c87860763a783304e19ea5625c3"
+  },
+  "video": "D:\\blockchainw\\target\\demo-recording-VE6eUJ\\page@e9401f6991c3cacc84c1305bbe0f8233.webm",
+  "finished_at": "2026-12-19T15:15:12.302Z",
+  "remaining_children": [],
+  "cues": [
+    {
+      "start": 0.4851884,
+      "end": 15.4862852,
+      "text": "RubiKChain: a Rust node and a website using real node data.\nLocal test network; test coins have no monetary value.",
+      "title": "A working local prototype",
+      "narration": "This is RubiKChain, an experimental blockchain written in Rust. This walkthrough uses a real local node and the production website build. The coins are test assets with no monetary value."
+    },
+    {
+      "start": 15.694556399999998,
+      "end": 30.6953058,
+      "text": "RubikScan displays blocks and their commitments.\nThis recording uses fixed difficulty 1 and pre-mined test funds.",
+      "title": "Inspecting a block",
+      "narration": "RubikScan displays a block, its parent, and its commitments. For this recording, difficulty is fixed at one bit. The test funds were mined and allowed to mature before recording began."
+    },
+    {
+      "start": 30.9084962,
+      "end": 42.9088575,
+      "text": "This panel controls one local CPU miner.\nWork interval and attempts per interval are configurable.",
+      "title": "Mining controls",
+      "narration": "The mining panel controls one local CPU miner. The operator can change the work interval and the number of attempts per interval."
+    },
+    {
+      "start": 43.164569300000004,
+      "end": 56.1644193,
+      "text": "Start mining: the node produces new blocks.\nLocal attempt statistics are not the hash rate of the entire network.",
+      "title": "Starting mining",
+      "narration": "Starting mining makes the node produce new blocks. These statistics describe this miner only. They should not be interpreted as the computing power of the entire network."
+    },
+    {
+      "start": 56.2465397,
+      "end": 66.2476705,
+      "text": "Stop mining pauses production while the node remains available.\nThe rehearsal checks that the chain tip stops changing.",
+      "title": "Stopping mining",
+      "narration": "Stopping mining pauses block production while the node remains available. The rehearsal checks that the chain tip stays unchanged."
+    },
+    {
+      "start": 66.4451066,
+      "end": 80.4460533,
+      "text": "The wallet watches a public test address.\nRewards mature after 100 blocks; amounts use 8 decimal places.",
+      "title": "Watching an address",
+      "narration": "The wallet watches a public test address. It separates confirmed funds from locked rewards. Mining rewards mature after one hundred blocks, and amounts use eight decimal places."
+    },
+    {
+      "start": 80.4818459,
+      "end": 95.4820158,
+      "text": "Preparing a transfer of 1.23456789 RubikCoin.\nThe fee is 0.00000001; nothing has been submitted yet.",
+      "title": "Preparing a transfer",
+      "narration": "Here I prepare a transfer of one point two three four five six seven eight nine RubikCoin. The fee is one atomic unit. Preparing the form does not submit a transaction."
+    },
+    {
+      "start": 95.784994,
+      "end": 109.7847381,
+      "text": "The website downloads a request for local signing.\nThe normal workflow uses the encrypted command-line wallet.",
+      "title": "Downloading the request",
+      "narration": "The website downloads a signing request. In the normal workflow, the user reviews and signs it with the encrypted command-line wallet. Private keys and passwords stay outside the website."
+    },
+    {
+      "start": 109.8432289,
+      "end": 127.8442527,
+      "text": "This rehearsal signs with a public fixture key outside the browser.\nIt does not demonstrate entering a password in the CLI.",
+      "title": "Signing outside the browser",
+      "narration": "For this automated rehearsal, a public test key signs outside the browser. This is not a demonstration of the interactive password flow. The website receives only the signed transaction file and verifies it."
+    },
+    {
+      "start": 128.02535890000001,
+      "end": 144.0277533,
+      "text": "The node accepts the transfer into its mempool.\nSuccessful submission is not yet a confirmation.",
+      "title": "Pending is not confirmed",
+      "narration": "After explicit confirmation, the node accepts the transfer into its mempool. Mining is paused, so the transfer remains pending. Acceptance alone does not mean it has been included in a block."
+    },
+    {
+      "start": 144.44130070000003,
+      "end": 156.4414087,
+      "text": "Mining resumes and includes the transfer in a real block.\nConfirmations may change after a chain reorganization.",
+      "title": "Including the transfer",
+      "narration": "Resuming mining includes the transfer in a real block. The recipient balance is checked exactly. Confirmations can still change if the chain is reorganized."
+    },
+    {
+      "start": 156.92347990000002,
+      "end": 170.9238345,
+      "text": "Wallet history now reports the confirmed transfer.\nThe canonical state accounts for the amount and fee.",
+      "title": "Confirmed wallet history",
+      "narration": "The wallet history now reports the transfer as confirmed. The amount and fee are accounted for in the canonical state of the chain."
+    },
+    {
+      "start": 171.0769393,
+      "end": 186.076657,
+      "text": "The same transaction is visible in RubikScan by its ID.\nThe website trusts one node; it does not independently prove inclusion.",
+      "title": "Looking up the transaction",
+      "narration": "The same transaction can be found in RubikScan by its identifier. The website trusts the connected node. It does not independently prove that the transaction belongs to the canonical chain."
+    },
+    {
+      "start": 187.2434493,
+      "end": 205.2439904,
+      "text": "The Rust process reopens the same database after restart.\nTip, height, state root, work and balance match; mining stays paused.",
+      "title": "Restarting the node",
+      "narration": "The Rust process is restarted with the same database. The rehearsal compares the tip, height, state root, accumulated work, and recipient balance. They match, and mining remains paused. This is a process restart, not a power-loss test."
+    },
+    {
+      "start": 205.4579083,
+      "end": 217.45773190000003,
+      "text": "Educational prototype: mainnet has not launched.\nNext steps: bounded memory, longer runs and separate machines.",
+      "title": "Scope and next steps",
+      "narration": "RubiKChain is an educational prototype, not a launched mainnet. Next steps include bounding memory use, longer endurance runs, and testing nodes on separate machines."
+    }
+  ]
+}

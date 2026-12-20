@@ -1,4 +1,5 @@
 "use client";
+import { useWalletLanguage } from "./language";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -31,6 +32,7 @@ type Review = ReturnType<typeof reviewTransfer>;
 const short = (value: string) => `${value.slice(0, 8)}…${value.slice(-8)}`;
 
 function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
+  const { t } = useWalletLanguage();
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const [fee, setFee] = useState(formatAmount(DEMO_FEE));
@@ -46,41 +48,38 @@ function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
     return (
       <section className="w-transfer" aria-labelledby="review-title">
         <h2 id="review-title" tabIndex={-1} ref={heading}>
-          Проверьте перевод
-        </h2>
-        <p>Предварительная проверка · RubiKChain Testnet</p>
+          {" "}{t("Проверьте перевод")}{" "}</h2>
+        <p>{t("Предварительная проверка · RubiKChain Testnet")}</p>
         <dl className="w-review">
           <div>
-            <dt>С адреса</dt>
+            <dt>{t("С адреса")}</dt>
             <dd>
               <code>{review.from}</code>
             </dd>
           </div>
           <div>
-            <dt>Получатель</dt>
+            <dt>{t("Получатель")}</dt>
             <dd>
               <code>{review.to}</code>
             </dd>
           </div>
           <div>
-            <dt>Сумма</dt>
+            <dt>{t("Сумма")}</dt>
             <dd>{formatAmount(review.amount)} RubikCoin</dd>
           </div>
           <div>
-            <dt>Демонстрационная комиссия</dt>
+            <dt>{t("Демонстрационная комиссия")}</dt>
             <dd>{formatAmount(review.fee)} RubikCoin</dd>
           </div>
           <div className="w-total">
-            <dt>Всего к списанию</dt>
+            <dt>{t("Всего к списанию")}</dt>
             <dd>{formatAmount(review.total)} RubikCoin</dd>
           </div>
         </dl>
         <div className="w-notice">
           <LockKeyhole size={18} aria-hidden="true" />
           <p>
-            Это только проверка формы. Перевод не подписан и не отправлен.
-            Подпись и отправка появятся на следующем этапе.
-          </p>
+            {" "}{t("Это только проверка формы. Перевод не подписан и не отправлен. Подпись и отправка появятся на следующем этапе.")}{" "}</p>
         </div>
         <div className="w-actions">
           <button
@@ -89,26 +88,23 @@ function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
               requestAnimationFrame(() => recipientField.current?.focus());
             }}
           >
-            Изменить
-          </button>
+            {" "}{t("Изменить")}{" "}</button>
           <button
             className="w-primary"
             disabled
             aria-describedby="send-unavailable"
           >
-            Отправка недоступна
-          </button>
+            {" "}{t("Отправка недоступна")}{" "}</button>
         </div>
         <p id="send-unavailable" className="w-hint">
-          Нет ответа узла о приёме транзакции. Баланс и история не изменены.
-        </p>
+          {" "}{t("Нет ответа узла о приёме транзакции. Баланс и история не изменены.")}{" "}</p>
       </section>
     );
 
   return (
     <section className="w-transfer" aria-labelledby="transfer-title">
-      <h2 id="transfer-title">Перевести</h2>
-      <p>Подготовьте перевод тестовых RubikCoin.</p>
+      <h2 id="transfer-title">{t("Перевести")}</h2>
+      <p>{t("Подготовьте перевод тестовых RubikCoin.")}</p>
       <form
         noValidate
         onSubmit={(event) => {
@@ -128,12 +124,12 @@ function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
             setError(
               cause instanceof Error
                 ? cause.message
-                : "Проверьте данные перевода.",
+                : t("Проверьте данные перевода."),
             );
           }
         }}
       >
-        <label htmlFor="recipient">Адрес получателя</label>
+        <label htmlFor="recipient">{t("Адрес получателя")}</label>
         <input
           ref={recipientField}
           id="recipient"
@@ -142,17 +138,16 @@ function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
             setRecipient(e.target.value);
             setError("");
           }}
-          placeholder="64 шестнадцатеричных символа"
+          placeholder={t("64 шестнадцатеричных символа")}
           autoComplete="off"
           spellCheck={false}
           aria-describedby="recipient-hint"
         />
         <p className="w-hint" id="recipient-hint">
-          Публичный адрес в тестовой сети RubiKChain.
-        </p>
+          {" "}{t("Публичный адрес в тестовой сети RubiKChain.")}{" "}</p>
         <div className="w-fields">
           <div>
-            <label htmlFor="amount">Сумма · RubikCoin</label>
+            <label htmlFor="amount">{t("Сумма · RubikCoin")}</label>
             <input
               id="amount"
               inputMode="decimal"
@@ -166,7 +161,7 @@ function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
             />
           </div>
           <div>
-            <label htmlFor="fee">Комиссия · RubikCoin</label>
+            <label htmlFor="fee">{t("Комиссия · RubikCoin")}</label>
             <input
               id="fee"
               inputMode="decimal"
@@ -180,30 +175,28 @@ function TransferForm({ snapshot }: { snapshot: WalletSnapshot }) {
           </div>
         </div>
         <p id="amount-hint" className="w-hint">
-          До 8 знаков после запятой. Доступно {formatAmount(snapshot.available)}
+          {" "}{t("До 8 знаков после запятой. Доступно")}{" "}{formatAmount(snapshot.available)}
           .
         </p>
         <p id="fee-hint" className="w-hint">
-          Комиссия демонстрационная, не рассчитана узлом.
-        </p>
+          {" "}{t("Комиссия демонстрационная, не рассчитана узлом.")}{" "}</p>
         {error && (
           <p className="w-error" role="alert">
-            {error}
+            {t(error)}
           </p>
         )}
         <button type="submit" className="w-primary">
-          Проверить перевод <ArrowRight size={17} aria-hidden="true" />
+          {" "}{t("Проверить перевод")}{" "}<ArrowRight size={17} aria-hidden="true" />
         </button>
       </form>
       <p className="w-hint w-security">
-        <LockKeyhole size={14} aria-hidden="true" /> Только проверка. Без
-        подписи и отправки.
-      </p>
+        <LockKeyhole size={14} aria-hidden="true" /> {" "}{t("Только проверка. Без подписи и отправки.")}{" "}</p>
     </section>
   );
 }
 
 export function Wallet({ demo = false, transferEnabled = false }: { demo?: boolean; transferEnabled?: boolean }) {
+  const { t, language } = useWalletLanguage();
   const [transferActive, setTransferActive] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
@@ -233,7 +226,7 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
       .catch((cause) => {
         if (!controller.signal.aborted) {
           setError(
-            cause instanceof Error ? cause.message : "Ошибка чтения данных.",
+            cause instanceof Error ? cause.message : t("Ошибка чтения данных."),
           );
           setLoading(false);
         }
@@ -274,61 +267,58 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
     ) ?? [];
 
   return (
-    <div className="wallet" lang="ru">
+    <div className="wallet" lang={language}>
       <a className="skip-link" href="#wallet-main">
-        К кошельку
-      </a>
+        {" "}{t("К кошельку")}{" "}</a>
       <div className="w-shell">
         <header className="w-header">
           <Link
             className="w-brand"
             href="/"
-            aria-label="RubickWallet. — главная RubikChain"
+            aria-label={t("RubickWallet. — главная RubikChain")}
           >
             <Box size={30} strokeWidth={1.5} aria-hidden="true" />
             <span>
               RubickWallet<span className="w-red">.</span>
             </span>
           </Link>
-          <nav aria-label="Навигация">
+          <nav aria-label={t("Навигация")}>
             <a href="#wallet-main" aria-current="page">
-              Кошелёк
-            </a>
+              {" "}{t("Кошелёк")}{" "}</a>
             <Link href="/explorer">
               RubikScan <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
             <Link href="/mining">
-              Майнинг <ArrowUpRight size={14} aria-hidden="true" />
+              {" "}{t("Майнинг")}{" "}<ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </nav>
+          <Link href={language === "en" ? "/wallet" : "/wallet?lang=en"} hrefLang={language === "en" ? "ru" : "en"} aria-label={language === "en" ? "RU — Switch to Russian" : "EN — Switch to English"}>{language === "en" ? "RU" : "EN"}</Link>
           <span className="w-network">RubiKChain Testnet</span>
         </header>
         <aside className="w-demo">
-          <strong>{demo ? "Демонстрационный режим" : "Данные подключённого узла"}</strong>
+          <strong>{demo ? t("Демонстрационный режим") : t("Данные подключённого узла")}</strong>
           <span>
-            {demo ? "Только тестовые средства · Данные примера, подключения к узлу нет" : "Тестовая сеть · Баланс и история сообщены одним узлом"}
+            {demo ? t("Только тестовые средства · Данные примера, подключения к узлу нет") : t("Тестовая сеть · Баланс и история сообщены одним узлом")}
           </span>
         </aside>
         <main id="wallet-main">
           <div className="w-title">
             <div>
               <h1>
-                Ваш кошелёк<span>.</span>
+                {" "}{t("Ваш кошелёк")}<span>.</span>
               </h1>
-              <p>Публичный адрес. Прозрачный баланс. Всё под наблюдением.</p>
+              <p>{t("Публичный адрес. Прозрачный баланс. Всё под наблюдением.")}</p>
             </div>
             <span className="w-readonly">
-              <LockKeyhole size={14} aria-hidden="true" /> {transferEnabled && !demo ? "Подпись в локальном CLI" : "Только просмотр"}
+              <LockKeyhole size={14} aria-hidden="true" /> {transferEnabled && !demo ? t("Подпись в локальном CLI") : t("Только просмотр")}
             </span>
           </div>
           <section className="w-connect" aria-labelledby="connect-title">
             <div>
-              <h2 id="connect-title">Адрес для просмотра</h2>
+              <h2 id="connect-title">{t("Адрес для просмотра")}</h2>
               <p>
-                Владение адресом не проверяется.
-                <br />
-                Введите только публичный адрес.
-              </p>
+                {" "}{t("Владение адресом не проверяется.")}{" "}<br />
+                {" "}{t("Введите только публичный адрес.")}{" "}</p>
             </div>
             <div className="w-connect-form">
               <form
@@ -344,8 +334,7 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                 }}
               >
                 <label htmlFor="watch-address" className="w-sr-only">
-                  Публичный адрес
-                </label>
+                  {" "}{t("Публичный адрес")}{" "}</label>
                 <input
                   id="watch-address"
                   value={draft}
@@ -353,21 +342,20 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                     setDraft(e.target.value);
                     setAddressError("");
                   }}
-                  placeholder="64 шестнадцатеричных символа"
+                  placeholder={t("64 шестнадцатеричных символа")}
                   autoComplete="off"
                   spellCheck={false}
                   aria-invalid={!!addressError}
                   aria-describedby="watch-hint address-error"
                 />
                 <button className="w-primary" type="submit" disabled={transferActive}>
-                  {address ? "Сменить адрес" : "Подключить адрес"}
+                  {address ? t("Сменить адрес") : t("Подключить адрес")}
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
               </form>
               <div className="w-connect-help">
                 <span id="watch-hint">
-                  Не вводите seed-фразу или приватный ключ.
-                </span>
+                  {" "}{t("Не вводите seed-фразу или приватный ключ.")}{" "}</span>
                 {demo && <button
                   type="button"
                   className="w-text-button"
@@ -377,12 +365,12 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                     reload(DEMO_ADDRESS);
                   }}
                 >
-                  Открыть демоадрес{" "}
+                  {" "}{t("Открыть демоадрес")}{" "}
                   <ArrowUpRight size={13} aria-hidden="true" />
                 </button>}
               </div>
               <p id="address-error" className="w-error" role="alert">
-                {addressError}
+                {t(addressError)}
               </p>
             </div>
           </section>
@@ -390,15 +378,15 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
           <div className="w-statusbar">
             <span role="status">
               {!address
-                ? "Адрес не подключён"
+                ? t("Адрес не подключён")
                 : loading
-                  ? (demo ? "Загрузка демонстрационных данных…" : "Чтение узла…")
+                  ? (demo ? t("Загрузка демонстрационных данных…") : t("Чтение узла…"))
                   : error
-                    ? "Данные недоступны"
-                    : (demo ? "Демонстрационные данные загружены" : `Данные узла · сеть ${snapshot?.chainId ?? "—"} · блок ${snapshot?.tipHeight ?? "—"}`)}
+                    ? t("Данные недоступны")
+                    : (demo ? t("Демонстрационные данные загружены") : `${t("Данные узла · сеть")} ${snapshot?.chainId ?? "—"} ${t("· блок")} ${snapshot?.tipHeight ?? "—"}`)}
             </span>
             <div>
-              {demo && <><label htmlFor="scenario">Сценарий демо</label>
+              {demo && <><label htmlFor="scenario">{t("Сценарий демо")}</label>
               <select
                 id="scenario"
                 value={scenario}
@@ -406,15 +394,15 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                   reload(address, e.target.value as DemoScenario)
                 }
               >
-                <option value="ready">Обычный ответ</option>
-                <option value="offline">Узел недоступен</option>
-                <option value="error">Ошибка ответа</option>
+                <option value="ready">{t("Обычный ответ")}</option>
+                <option value="offline">{t("Узел недоступен")}</option>
+                <option value="error">{t("Ошибка ответа")}</option>
               </select></>}
-              {!demo && <button onClick={() => setPaused(v => !v)} disabled={transferActive} aria-pressed={paused || transferActive}>{paused ? "Возобновить обновление" : "Приостановить обновление"}</button>}
+              {!demo && <button onClick={() => setPaused(v => !v)} disabled={transferActive} aria-pressed={paused || transferActive}>{paused ? t("Возобновить обновление") : t("Приостановить обновление")}</button>}
               <button
                 onClick={() => reload()}
                 disabled={!address || loading || transferActive}
-                aria-label="Обновить данные"
+                aria-label={t("Обновить данные")}
               >
                 <RefreshCw size={16} aria-hidden="true" />
               </button>
@@ -426,8 +414,7 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                     setDraft("");
                   }}
                 >
-                  Отключить
-                </button>
+                  {" "}{t("Отключить")}{" "}</button>
               )}
             </div>
           </div>
@@ -435,10 +422,10 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
             <div className="w-error-panel" role="alert">
               <Unplug size={22} aria-hidden="true" />
               <div>
-                <strong>Не удалось загрузить кошелёк</strong>
-                <p>{error}</p>
+                <strong>{t("Не удалось загрузить кошелёк")}</strong>
+                <p>{t(error)}</p>
                 <button onClick={() => reload(address, "ready")}>
-                  {demo ? "Повторить с обычным ответом" : "Обновить данные"}
+                  {demo ? t("Повторить с обычным ответом") : t("Обновить данные")}
                 </button>
               </div>
             </div>
@@ -446,20 +433,20 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
           {!address ? (
             <div className="w-empty">
               <WalletIcon size={36} strokeWidth={1.3} aria-hidden="true" />
-              <h2>Начните с публичного адреса</h2>
+              <h2>{t("Начните с публичного адреса")}</h2>
               <p>
-                {demo ? "Подключите адрес для просмотра баланса и переводов или откройте демоадрес, чтобы изучить интерфейс." : "Введите публичный адрес для чтения баланса и переводов из подключённого узла RubikCoin."}
+                {demo ? t("Подключите адрес для просмотра баланса и переводов или откройте демоадрес, чтобы изучить интерфейс.") : t("Введите публичный адрес для чтения баланса и переводов из подключённого узла RubikCoin.")}
               </p>
             </div>
           ) : (
             <>
               <section
                 className="w-balances"
-                aria-label="Баланс тестовых RubikCoin"
+                aria-label={t("Баланс тестовых RubikCoin")}
                 aria-busy={loading}
               >
                 <div>
-                  <h2>{demo ? "Доступно" : "Подтверждённый баланс"}</h2>
+                  <h2>{demo ? t("Доступно") : t("Подтверждённый баланс")}</h2>
                   <div className="w-balance">
                     {snapshot ? (
                       formatAmount(snapshot.available)
@@ -469,16 +456,14 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                       "—"
                     )}
                   </div>
-                  <p>Тестовые RubikCoin</p>
+                  <p>{t("Тестовые RubikCoin")}</p>
                   <span className="w-hint">
-                    {demo ? "С учётом резервов ожидающих исходящих переводов и их комиссий." : "Без вычета ожидающих исходящих переводов. Итоговая доступная для перевода сумма пока не рассчитывается."}
+                    {demo ? t("С учётом резервов ожидающих исходящих переводов и их комиссий.") : t("Без вычета ожидающих исходящих переводов. Итоговая доступная для перевода сумма пока не рассчитывается.")}
                   </span>
                 </div>
                 <div className="w-locked">
                   <h2>
-                    <LockKeyhole size={16} aria-hidden="true" /> Заблокированные
-                    награды
-                  </h2>
+                    <LockKeyhole size={16} aria-hidden="true" /> {" "}{t("Заблокированные награды")}{" "}</h2>
                   <div className="w-locked-value">
                     {snapshot ? (
                       formatAmount(snapshot.lockedRewards)
@@ -488,9 +473,9 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                       "—"
                     )}
                   </div>
-                  <p>Тестовые RubikCoin · Награды майнинга</p>
+                  <p>{t("Тестовые RubikCoin · Награды майнинга")}</p>
                   <span className="w-hint">
-                    {demo ? "Не входят в доступный баланс. Условия разблокировки в демо не моделируются." : "Не входят в подтверждённый баланс. Награда и комиссии созревают через 100 блоков после начисления."}
+                    {demo ? t("Не входят в доступный баланс. Условия разблокировки в демо не моделируются.") : t("Не входят в подтверждённый баланс. Награда и комиссии созревают через 100 блоков после начисления.")}
                   </span>
                 </div>
               </section>
@@ -505,64 +490,60 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                     <LiveTransfer key={address} snapshot={snapshot} enabled={transferEnabled} onActive={setTransferActive} />
                   ) : (
                     <section className="w-transfer">
-                      <h2>Перевести</h2>
+                      <h2>{t("Перевести")}</h2>
                       <p>
                         {loading
-                          ? "Дождитесь загрузки доступного баланса."
-                          : "Подготовка, подпись и отправка через CLI будут подключены следующим этапом. Сейчас доступен просмотр."}
+                          ? t("Дождитесь загрузки доступного баланса.")
+                          : t("Подготовка, подпись и отправка через CLI будут подключены следующим этапом. Сейчас доступен просмотр.")}
                       </p>
                     </section>
                   )}
                 </div>
                 <section className="w-receive" aria-labelledby="receive-title">
-                  <h2 id="receive-title">Получить</h2>
-                  <p>Только тестовые RubikCoin в RubiKChain Testnet.</p>
+                  <h2 id="receive-title">{t("Получить")}</h2>
+                  <p>{t("Только тестовые RubikCoin в RubiKChain Testnet.")}</p>
                   <div className="w-receive-body">
                     <QRCodeSVG
                       value={address}
                       size={156}
                       marginSize={4}
                       level="M"
-                      title="QR-код публичного адреса RubiKChain Testnet"
+                      title={t("QR-код публичного адреса RubiKChain Testnet")}
                     />
                     <div>
-                      <span className="w-hint">Адрес для получения</span>
+                      <span className="w-hint">{t("Адрес для получения")}</span>
                       <code className="w-address">{address}</code>
                       <button onClick={copyAddress}>
                         <Copy size={15} aria-hidden="true" />
-                        Копировать адрес
-                      </button>
+                        {" "}{t("Копировать адрес")}{" "}</button>
                       <p className="w-hint">
-                        QR-код содержит только публичный адрес.
-                      </p>
+                        {" "}{t("QR-код содержит только публичный адрес.")}{" "}</p>
                     </div>
                   </div>
                   <p className="w-copy-status" role="status">
-                    {copyStatus}
+                    {t(copyStatus)}
                   </p>
                   {demo && address !== DEMO_ADDRESS && (
                     <p className="w-hint">
-                      Для этого адреса демоадаптер возвращает пустой пример. Это
-                      не сведения о его реальном балансе.
-                    </p>
+                      {" "}{t("Для этого адреса демоадаптер возвращает пустой пример. Это не сведения о его реальном балансе.")}{" "}</p>
                   )}
                 </section>
               </div>
               <section className="w-history" aria-labelledby="history-title">
                 <div className="w-history-heading">
-                  <h2 id="history-title">История переводов</h2>
-                  <span>{demo ? "Демонстрационная история · UTC" : "Страница подтверждённых переводов и выборка ожидающих"}</span>
+                  <h2 id="history-title">{t("История переводов")}</h2>
+                  <span>{demo ? t("Демонстрационная история · UTC") : t("Страница подтверждённых переводов и выборка ожидающих")}</span>
                 </div>
                 <div
                   className="w-filters"
                   role="group"
-                  aria-label="Состояние перевода"
+                  aria-label={t("Состояние перевода")}
                 >
                   {(
                     [
-                      ["all", "Все"],
-                      ["pending", "Ожидают"],
-                      ["confirmed", "Подтверждены"],
+                      ["all", t("Все")],
+                      ["pending", t("Ожидают")],
+                      ["confirmed", t("Подтверждены")],
                     ] as const
                   ).map(([value, label]) => (
                     <button
@@ -577,20 +558,19 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                 <div
                   className="w-table-scroll"
                   role="region"
-                  aria-label="История переводов, прокрутка"
+                  aria-label={t("История переводов, прокрутка")}
                   tabIndex={0}
                 >
                   <table>
                     <caption className="w-sr-only">
-                      Переводы выбранного адреса. Комиссию платит отправитель; она указана отдельно от суммы.
-                    </caption>
+                      {" "}{t("Переводы выбранного адреса. Комиссию платит отправитель; она указана отдельно от суммы.")}{" "}</caption>
                     <thead>
                       <tr>
-                        <th scope="col">Перевод / адрес</th>
-                        <th scope="col">{demo ? "Дата · UTC" : "Блок / подтверждения"}</th>
-                        <th scope="col">Сумма · RubikCoin</th>
-                        <th scope="col">Комиссия</th>
-                        <th scope="col">Состояние</th>
+                        <th scope="col">{t("Перевод / адрес")}</th>
+                        <th scope="col">{demo ? t("Дата · UTC") : t("Блок / подтверждения")}</th>
+                        <th scope="col">{t("Сумма · RubikCoin")}</th>
+                        <th scope="col">{t("Комиссия")}</th>
+                        <th scope="col">{t("Состояние")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -607,8 +587,8 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                                 <div>
                                   <strong>
                                     {tx.direction === "in"
-                                      ? "Получение"
-                                      : tx.direction === "self" ? "Себе" : "Перевод"}
+                                      ? t("Получение")
+                                      : tx.direction === "self" ? t("Себе") : t("Перевод")}
                                   </strong>
                                   <code title={tx.counterparty}>
                                     {short(tx.counterparty)}
@@ -622,7 +602,7 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                                 {tx.timestamp.slice(0, 10)}
                                 <br />
                                 {tx.timestamp.slice(11, 16)}
-                              </time> : <span>{tx.height ? `#${tx.height} / ${tx.confirmations}` : "Не включён в блок"}</span>}
+                              </time> : <span>{tx.height ? `#${tx.height} / ${tx.confirmations}` : t("Не включён в блок")}</span>}
                             </td>
                             <td className="w-numeric">
                               {tx.direction === "in" ? "+" : tx.direction === "self" ? "" : "−"}
@@ -634,8 +614,8 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                             <td>
                               <span className={`w-badge ${tx.status}`}>
                                 {tx.status === "pending"
-                                  ? "Ожидает"
-                                  : "Подтверждён"}
+                                  ? t("Ожидает")
+                                  : t("Подтверждён")}
                               </span>
                             </td>
                           </tr>
@@ -644,10 +624,10 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                         <tr>
                           <td colSpan={5} className="w-table-empty">
                             {loading
-                              ? "Загрузка истории…"
+                              ? t("Загрузка истории…")
                               : error
-                                ? "История недоступна. Повторите загрузку."
-                                : (demo ? "В демонстрационных данных нет переводов с выбранным состоянием." : "На этой странице и в выборке нет переводов с выбранным состоянием.")}
+                                ? t("История недоступна. Повторите загрузку.")
+                                : (demo ? t("В демонстрационных данных нет переводов с выбранным состоянием.") : t("На этой странице и в выборке нет переводов с выбранным состоянием."))}
                           </td>
                         </tr>
                       )}
@@ -655,22 +635,22 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
                   </table>
                 </div>
                 {!demo && <>
-                  <p className="w-hint">Ожидающие: первые 20 переводов узла, отфильтрованные по адресу. {snapshot?.pendingTruncated ? "Список узла усечён — часть переводов может отсутствовать." : "Баланс не учитывает ожидающие переводы."} Награды майнинга не являются переводами. Подтверждения могут измениться после реорганизации.</p>
+                  <p className="w-hint">{t("Ожидающие: первые 20 переводов узла, отфильтрованные по адресу.")}{" "}{snapshot?.pendingTruncated ? t("Список узла усечён — часть переводов может отсутствовать.") : t("Баланс не учитывает ожидающие переводы.")} {" "}{t("Награды майнинга не являются переводами. Подтверждения могут измениться после реорганизации.")}</p>
                   <div className="w-actions">
-                    {!transferActive && cursor && <button onClick={() => reload()} disabled={loading}>К последним переводам</button>}
-                    {!transferActive && snapshot?.nextCursor && <button onClick={() => reload(address, scenario, snapshot.nextCursor)} disabled={loading}>Следующая страница</button>}
+                    {!transferActive && cursor && <button onClick={() => reload()} disabled={loading}>{t("К последним переводам")}</button>}
+                    {!transferActive && snapshot?.nextCursor && <button onClick={() => reload(address, scenario, snapshot.nextCursor)} disabled={loading}>{t("Следующая страница")}</button>}
                   </div>
-                  <p className="w-hint">{cursor ? "Автообновление приостановлено на странице истории." : paused || transferActive ? "Автообновление приостановлено." : "Обновление каждые 12 секунд, пока вкладка видима."}</p>
-                  {snapshot && <p className="w-address">Genesis: {snapshot.genesis}<br />Вершина: {snapshot.tip}<br />Nonce: {snapshot.nonce}{snapshot.exists === false ? " · Адрес ещё не создан в состоянии цепочки" : ""}</p>}
+                  <p className="w-hint">{cursor ? t("Автообновление приостановлено на странице истории.") : paused || transferActive ? t("Автообновление приостановлено.") : t("Обновление каждые 12 секунд, пока вкладка видима.")}</p>
+                  {snapshot && <p className="w-address">Genesis: {snapshot.genesis}<br />{t("Вершина:")}{" "}{snapshot.tip}<br />Nonce: {snapshot.nonce}{snapshot.exists === false ? t("· Адрес ещё не создан в состоянии цепочки") : ""}</p>}
                 </>}
               </section>
             </>
           )}
         </main>
         <footer className="w-footer">
-          <span>RubickWallet · Тестовая сеть</span>
-          <p>Тестовые средства не имеют денежной стоимости.</p>
-          <span>Ключи и подпись остаются в локальном CLI</span>
+          <span>{t("RubickWallet · Тестовая сеть")}</span>
+          <p>{t("Тестовые средства не имеют денежной стоимости.")}</p>
+          <span>{t("Ключи и подпись остаются в локальном CLI")}</span>
         </footer>
       </div>
     </div>

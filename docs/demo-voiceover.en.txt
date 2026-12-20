@@ -1,0 +1,59 @@
+SCENE 01: A working local prototype
+
+This is RubiKChain, an experimental blockchain written in Rust. This walkthrough uses a real local node and the production website build. The coins are test assets with no monetary value.
+
+SCENE 02: Inspecting a block
+
+RubikScan displays a block, its parent, and its commitments. For this recording, difficulty is fixed at one bit. The test funds were mined and allowed to mature before recording began.
+
+SCENE 03: Mining controls
+
+The mining panel controls one local CPU miner. The operator can change the work interval and the number of attempts per interval.
+
+SCENE 04: Starting mining
+
+Starting mining makes the node produce new blocks. These statistics describe this miner only. They should not be interpreted as the computing power of the entire network.
+
+SCENE 05: Stopping mining
+
+Stopping mining pauses block production while the node remains available. The rehearsal checks that the chain tip stays unchanged.
+
+SCENE 06: Watching an address
+
+The wallet watches a public test address. It separates confirmed funds from locked rewards. Mining rewards mature after one hundred blocks, and amounts use eight decimal places.
+
+SCENE 07: Preparing a transfer
+
+Here I prepare a transfer of one point two three four five six seven eight nine RubikCoin. The fee is one atomic unit. Preparing the form does not submit a transaction.
+
+SCENE 08: Downloading the request
+
+The website downloads a signing request. In the normal workflow, the user reviews and signs it with the encrypted command-line wallet. Private keys and passwords stay outside the website.
+
+SCENE 09: Signing outside the browser
+
+For this automated rehearsal, a public test key signs outside the browser. This is not a demonstration of the interactive password flow. The website receives only the signed transaction file and verifies it.
+
+SCENE 10: Pending is not confirmed
+
+After explicit confirmation, the node accepts the transfer into its mempool. Mining is paused, so the transfer remains pending. Acceptance alone does not mean it has been included in a block.
+
+SCENE 11: Including the transfer
+
+Resuming mining includes the transfer in a real block. The recipient balance is checked exactly. Confirmations can still change if the chain is reorganized.
+
+SCENE 12: Confirmed wallet history
+
+The wallet history now reports the transfer as confirmed. The amount and fee are accounted for in the canonical state of the chain.
+
+SCENE 13: Looking up the transaction
+
+The same transaction can be found in RubikScan by its identifier. The website trusts the connected node. It does not independently prove that the transaction belongs to the canonical chain.
+
+SCENE 14: Restarting the node
+
+The Rust process is restarted with the same database. The rehearsal compares the tip, height, state root, accumulated work, and recipient balance. They match, and mining remains paused. This is a process restart, not a power-loss test.
+
+SCENE 15: Scope and next steps
+
+RubiKChain is an educational prototype, not a launched mainnet. Next steps include bounding memory use, longer endurance runs, and testing nodes on separate machines.
