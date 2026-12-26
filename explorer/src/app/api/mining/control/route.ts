@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { localOperatorEnabled } from "@/lib/site-mode";
 import { miningCommand, miningState } from "@/lib/mining-control";
 import { allowsMiningAccess } from "@/lib/mining-access";
 import { readWorkerObservation } from "@/lib/worker-observation";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 async function control(req: NextRequest, write: boolean) {
+  if (!localOperatorEnabled()) return reply({ message: "This website is read-only. Mining control is unavailable." }, 403);
   const token = process.env.RUBIK_MINING_CONTROL_TOKEN;
   if (process.env.RUBIK_MINING_MODE === "demo" || !token) {
     return reply({ message: "Mining control is disabled. Use the local launcher to enable it." }, 403);

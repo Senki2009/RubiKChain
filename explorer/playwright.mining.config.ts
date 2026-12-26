@@ -14,6 +14,6 @@ export default defineConfig({
     url: "http://localhost:3101/mining",
     reuseExistingServer: false,
     timeout: 180000,
-    env: { RUBIK_MINING_MODE: "demo", RUBIK_EXPLORER_MODE: "demo" },
+    env: { RUBIK_SITE_MODE: "local", RUBIK_MINING_MODE: "demo", RUBIK_EXPLORER_MODE: "demo" },
   },
 });

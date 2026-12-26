@@ -1,5 +1,17 @@
 # RubikScan
 
+## Public website mode
+
+The default `RUBIK_SITE_MODE=public` permits reads only. Use `npm run start:public`
+after building to force that mode and bind loopback for an HTTPS reverse proxy.
+Mining controls, worker observations and transfer preparation/submission return
+403 even if stale operator settings are present. Only `RUBIK_SITE_MODE=local`
+enables operator routes; the `local`, `local:coin` and demo-recording launchers set
+it explicitly. Never expose a local-mode process to the Internet.
+
+Run `npm run test:public` against the production build. See the
+[deployment guide](../docs/web-launch.md) and [publication review](../docs/publication-review.md).
+
 ## Mining monitoring panel
 
 Open `/mining` for monitoring and optional local mining controls. Monitoring uses

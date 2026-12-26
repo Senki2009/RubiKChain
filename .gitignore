@@ -5,6 +5,13 @@
 /explorer/node_modules/
 /explorer/.next/
 .env
+.env.*
+!.env.example
+*.log
+*.pem
+*.p12
+*.pfx
+/.impeccable/
 *.key
 *.rubik-wallet
 /fuzz/target/

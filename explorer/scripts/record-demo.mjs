@@ -22,7 +22,7 @@ assert.ok(existsSync(binary) && existsSync(resolve(app, '.next/BUILD_ID')), 'Bui
 mkdirSync(resolve(root, 'target'), { recursive: true });
 const out = mkdtempSync(resolve(root, 'target/demo-recording-'));
 const token = randomBytes(32).toString('hex');
-const env = { ...process.env, RUBIK_NODE_URL: api, RUBIK_MINING_NODE_URL: api,
+const env = { ...process.env, RUBIK_SITE_MODE: 'local', RUBIK_NODE_URL: api, RUBIK_MINING_NODE_URL: api,
   RUBIK_EXPLORER_MODE: 'live', RUBIK_WALLET_MODE: 'live', RUBIK_MINING_MODE: 'live',
   RUBIK_CONTROL_ORIGIN: origin, RUBIK_WALLET_ORIGIN: origin, RUBIK_WORKER_STATUS_FILE: '',
   RUBIK_MINING_CONTROL_TOKEN: token };

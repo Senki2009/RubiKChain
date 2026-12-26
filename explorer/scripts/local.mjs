@@ -18,7 +18,7 @@ mkdirSync(resolve(root, 'target'), { recursive: true });
 const data = checking
   ? resolve(mkdtempSync(resolve(root, 'target/rubikscan-check-')), 'network')
   : resolve(root, 'target/rubikscan-local');
-const env = { ...process.env, RUBIK_EXPLORER_MODE: 'live', RUBIK_MINING_MODE: 'live', RUBIK_NODE_URL: 'http://127.0.0.1:42001' };
+const env = { ...process.env, RUBIK_SITE_MODE: 'local', RUBIK_EXPLORER_MODE: 'live', RUBIK_MINING_MODE: 'live', RUBIK_NODE_URL: 'http://127.0.0.1:42001' };
 env.RUBIK_MINING_CONTROL_TOKEN = randomBytes(32).toString('hex');
 env.RUBIK_MINING_NODE_URL = 'http://127.0.0.1:42002';
 env.RUBIK_CONTROL_ORIGIN = 'http://localhost:3000';

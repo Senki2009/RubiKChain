@@ -15,6 +15,6 @@ export default defineConfig({
     url: "http://localhost:3100/explorer",
     reuseExistingServer: false,
     timeout: 180000,
-    env: { RUBIK_EXPLORER_MODE: "demo", RUBIK_WALLET_MODE: "demo" },
+    env: { RUBIK_SITE_MODE: "local", RUBIK_EXPLORER_MODE: "demo", RUBIK_WALLET_MODE: "demo" },
   },
 });

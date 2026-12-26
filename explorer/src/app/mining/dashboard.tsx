@@ -38,7 +38,7 @@ import { MiningControl } from "./control";
 import { NetworkPanel } from "@/components/network";
 
 const docs = "https://github.com/Senki2009/RubiKChain/blob/main/docs/api.md";
-type Props = { demo: boolean; initialAddress: string };
+type Props = { demo: boolean; initialAddress: string; operator: boolean };
 type Event = { time: string; message: string };
 const short = (value: string) => `${value.slice(0, 10)}…${value.slice(-8)}`;
 const integer = (value: string) => BigInt(value).toLocaleString("en-US");
@@ -67,7 +67,7 @@ function Hash({
 function Skeleton() {
   return <span className="m-skeleton" aria-label="Loading data" />;
 }
-function Dashboard({ demo, initialAddress }: Props) {
+function Dashboard({ demo, initialAddress, operator }: Props) {
   const queryClient = useQueryClient();
   const [auto, setAuto] = useState(true);
   const [dark, setDark] = useState(false);
@@ -274,7 +274,12 @@ function Dashboard({ demo, initialAddress }: Props) {
                 </button>
               </div>
             </div>
-            <MiningControl demo={demo} />
+            {operator ? <MiningControl demo={demo} /> : (
+              <section className="m-mining-control" aria-label="Read-only website">
+                <h2>Read-only website</h2>
+                <p>Explore test-network activity. Mining controls and worker details are available only in the local operator application.</p>
+              </section>
+            )}
             {failed && (
               <div className="m-error" role="alert">
                 <Unplug size={18} aria-hidden="true" />

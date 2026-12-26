@@ -292,7 +292,7 @@ export function Wallet({ demo = false, transferEnabled = false }: { demo?: boole
               {" "}{t("Майнинг")}{" "}<ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </nav>
-          <Link href={language === "en" ? "/wallet" : "/wallet?lang=en"} hrefLang={language === "en" ? "ru" : "en"} aria-label={language === "en" ? "RU — Switch to Russian" : "EN — Switch to English"}>{language === "en" ? "RU" : "EN"}</Link>
+          <Link href={language === "en" ? "/wallet?lang=ru" : "/wallet?lang=en"} hrefLang={language === "en" ? "ru" : "en"} aria-label={language === "en" ? "RU — Switch to Russian" : "EN — Switch to English"}>{language === "en" ? "RU" : "EN"}</Link>
           <span className="w-network">RubiKChain Testnet</span>
         </header>
         <aside className="w-demo">

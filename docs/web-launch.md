@@ -1,7 +1,8 @@
 # Website and .tech launch plan
 
-Status: **planned**, reviewed 20 December 2026. The domain name and hosting have
-not been selected in this document. A website launch does not launch mainnet.
+Status: **read-only application mode implemented**, reviewed 26 December 2026.
+Hosting, domain, DNS and HTTPS deployment remain pending. A website launch does
+not launch mainnet. See the [publication review](publication-review.md).
 
 ## 1. Prepare a reviewable project
 
@@ -39,21 +40,58 @@ video and a clearly labeled demo. Do not present fixture data as a live network.
 
 ## 3. Make the first public instance read-only
 
-This is a deployment task still to implement and verify, not a ready-to-run
-production configuration:
+The application now defaults to public/read-only mode. Only the exact server
+setting `RUBIK_SITE_MODE=local` permits operator routes, and their existing token
+and origin checks still apply. Missing, empty or misspelled modes deny authority.
+Public mode denies mining-control reads/writes, worker observations, and all
+transfer prepare/inspect/submit requests before body parsing or upstream I/O.
+It also omits the configured miner address from page props, hides operator controls
+and defaults the wallet to English. Public addresses and chain history are still
+intentionally readable; this is not an anonymity mechanism.
+
+From `explorer/`, in a separate deployment checkout:
+
+```powershell
+npm ci
+Copy-Item .env.example .env.local
+# Set RUBIK_NODE_URL to the dedicated test node on this server.
+# Keep RUBIK_SITE_MODE=public and all three data modes live.
+npm run build
+npm run test:public
+npm run start:public
+```
+
+`start:public` pins public mode even if the parent environment says `local`, clears
+operator settings, and binds `127.0.0.1:3000` (or `PORT`). Put the HTTPS reverse
+proxy on the same host. Do not expose a development server, your workstation,
+operator process, or raw node port. Do not copy a local wallet, node database or
+operator `.env.local` into the deployment. Start a dedicated test database.
+
+If using synthetic fixtures instead, explicitly set all three data modes to
+`demo`; the screens label them as synthetic. Live mode has no demo fallback.
+
+Remaining deployment verification:
 
 - Keep the node API on loopback. Expose the HTTPS website rather than the node's
   raw HTTP port.
 - Use separate public-site configuration. Omit `RUBIK_MINING_CONTROL_TOKEN`,
   `RUBIK_CONTROL_ORIGIN` and `RUBIK_WALLET_ORIGIN`. Keep operator controls and
   signing/submission workflows in the local operator application.
-- Verify that mining control, worker observations and transfer submission reject
-  direct requests on the public instance, including requests that bypass its UI.
-  Host/Origin checks alone are not public operator authentication.
+- Repeat `npm run test:public` and verify the same rejections through the actual
+  proxy/domain. The production HTTP regression test uses a synthetic upstream,
+  forged matching Host/Origin, stale operator settings, and six startup cases.
+  Host/Origin checks alone are not public operator authentication. Never set
+  `RUBIK_SITE_MODE=local` on an Internet-facing instance.
 - Configure process supervision, request limits, logs, health checks, backups
   and restart recovery. Measure memory/disk growth; historical state is not pruned.
 - Test HTTPS, DNS, redirects, desktop/mobile views and an actual disconnected-node
   state. A stopped node must show unavailable data, not an automatic demo fallback.
+
+The app sends no-referrer, nosniff, frame-denial, camera/microphone/geolocation
+restrictions, and a limited CSP for frames, objects, base URLs and forms. This is
+not a strict script CSP. Configure HTTPS/HSTS at the proxy, request/concurrency
+limits and monitoring before opening access. Read-only endpoints can still be
+abused for load; their existence does not establish public-network readiness.
 
 The implementation constraints are documented in the [website README](../explorer/README.md),
 [node API](api.md), and [testnet operations](testnet-operations.md).

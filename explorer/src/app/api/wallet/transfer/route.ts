@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { localOperatorEnabled } from "@/lib/site-mode";
 import { inspectSigned, prepareTransfer, submitTransfer } from "@/lib/wallet-submit";
 import { z } from "zod";
 
@@ -10,6 +11,7 @@ const command = z.discriminatedUnion("action", [
 ]);
 export async function POST(req: NextRequest) {
   const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+  if (!localOperatorEnabled()) return reply({ message: "This website is read-only. Transfer submission is unavailable." }, 403);
   const origin = process.env.RUBIK_WALLET_ORIGIN;
   if (process.env.RUBIK_WALLET_MODE === "demo" || !origin) return reply({ message: "Отправка отключена в настройках сервера." }, 403);
   try {

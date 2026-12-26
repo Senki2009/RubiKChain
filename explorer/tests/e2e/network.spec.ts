@@ -7,6 +7,10 @@ test("CPU measurements preserve exact values, support older nodes and hide stale
   let available = true;
   let failed = false;
   let backend = "cpu";
+  await page.route("**/api/mining/worker", route => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({ backend: null, phase: "unavailable", error: null, updated_at: null }),
+  }));
   await page.route("**/api/mining/control", async route => {
     if (failed) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Test node disconnected" }) });
     if (route.request().method() === "POST") enabled = route.request().postDataJSON().enabled;
@@ -48,7 +52,8 @@ test("CPU measurements preserve exact values, support older nodes and hide stale
   await control.getByRole("button", { name: "Start mining", exact: true }).click();
   await expect(control.getByText("Worker jobs enabled", { exact: true })).toBeVisible();
   await expect(control.getByText("CPU workload", { exact: true })).toHaveCount(0);
-  await expect(control.getByText(/Worker hashrate is measured by the worker/)).toBeVisible();
+  await expect(control.getByText(/External worker mode\. Start enables jobs/)).toBeVisible();
+  await expect(control.getByText(/Worker activity cannot be confirmed/)).toBeVisible();
   await control.getByRole("button", { name: "Stop mining", exact: true }).click();
   await expect(control.getByText("Worker jobs stopped", { exact: true })).toBeVisible();
 });

@@ -43,6 +43,9 @@ Default networks use fixed difficulty. A separate [timed genesis](docs/timing.md
 
 ## Quick start
 
+For a public read-only website, use the [deployment guide](docs/web-launch.md).
+Operator actions require explicit local mode; see the [publication review](docs/publication-review.md).
+
 Requirements: stable Rust with a platform linker; Node.js **22.18+** and npm for the website. Windows supports MSVC Build Tools or a compatible MinGW-w64 toolchain.
 
 ### RubikCoin: node, mining panel and wallet
