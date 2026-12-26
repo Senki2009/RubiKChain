@@ -1,8 +1,25 @@
 # Website and .tech launch plan
 
-Status: **read-only application mode implemented**, reviewed 26 December 2026.
-Hosting, domain, DNS and HTTPS deployment remain pending. A website launch does
-not launch mainnet. See the [publication review](publication-review.md).
+Status: **public demonstration deployed** at https://rubikchain.tech on
+26 December 2026, from revision `95cc9b9`. All three data panels use explicitly
+labeled synthetic demo data; no live blockchain node is deployed with this site.
+A website launch does not launch mainnet. See the
+[publication review](publication-review.md).
+
+The Ubuntu deployment runs as the dedicated `rubikchain` system user under
+`rubikchain-web.service`, listening on `127.0.0.1:3002` behind Nginx. HTTP redirects
+to HTTPS; the certificate has scheduled renewal and an Nginx reload hook. The
+existing unrelated website remains a separate application and virtual host.
+The service has restart supervision and a 512 MiB memory limit. Nginx applies
+request, connection, timeout and body-size limits to this virtual host.
+
+Production build and all six `test:public` startup cases passed on the host.
+Domain checks returned 200 for the landing page, explorer, wallet and mining;
+operator reads and mining/transfer writes returned 403. These checks are not a
+complete host security audit. Remaining operations work includes off-server
+backups, external alerting, host security updates with a planned maintenance
+window, and replacing shared password access with managed SSH keys. Registrar
+contact privacy must be reviewed separately; site deployment does not hide it.
 
 ## 1. Prepare a reviewable project
 
