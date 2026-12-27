@@ -1,5 +1,7 @@
 # RubiKChain
 
+[Сайт](https://rubikchain.tech/) · [Блоки](https://rubikchain.tech/explorer) · [Транзакции](https://rubikchain.tech/explorer/transactions) · [Майнинг](https://rubikchain.tech/mining) · [Кошелёк](https://rubikchain.tech/wallet?lang=ru)
+
 **Блокчейн первого уровня на Rust: SHA-256 Proof-of-Work, тестовая эмиссия RubikCoin и инструменты управления локальной сетью.**
 
 [![Rust CI](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml)
@@ -25,7 +27,7 @@ RubiKChain исследует, как узлы восстанавливают о
 | [Записанная демонстрация](docs/video-demo.md) | Проверенный **английский ролик 2:36 с озвучкой**: майнинг, перевод и перезапуск; MP4 пока передаётся отдельно |
 | [Архитектура](docs/architecture.md) | Границы консенсуса, хранения, сети и сайта |
 | [Проверки и отчёты](docs/testing.md) | Даты, воспроизводимые команды и обнаруженные проблемы |
-| [План запуска сайта](docs/web-launch.md) | Будущий .tech и обозреватель только для чтения; публичное развёртывание ещё не заявляется |
+| [Развёртывание сайта](docs/web-launch.md) | Публичный сайт в режиме чтения, источники данных и ограничения |
 
 ## Что уже работает
 

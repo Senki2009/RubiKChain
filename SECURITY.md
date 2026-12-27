@@ -14,7 +14,8 @@ Ed25519/SHA-256 primitives; disk and the local process are trusted.
 There is no privileged producer key, PoS, slashing, BFT or irreversible finality.
 A low-work chain can be rewritten cheaply. Equal-work tie breaking is deterministic
 but permits strategic mining; fixed difficulty is for local tests, not deployment
-with uncontrolled hashpower. Fees are redistributed; no block subsidy exists.
+with uncontrolled hashpower. Legacy chains redistribute fees only. The opt-in
+RubikCoin testnet also pays a block subsidy with a 100-block maturity period.
 
 JSON bounds and per-call mining budgets do not bound total history, account count,
 CPU spent on streams of messages or stored branch snapshots. Networking is opt-in and the generated testnet binds localhost only.

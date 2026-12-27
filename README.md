@@ -1,5 +1,7 @@
 # RubiKChain
 
+[Website](https://rubikchain.tech/) · [Explore blocks](https://rubikchain.tech/explorer) · [Transactions](https://rubikchain.tech/explorer/transactions) · [Mining dashboard](https://rubikchain.tech/mining) · [Wallet](https://rubikchain.tech/wallet)
+
 **A Rust Layer-1 blockchain with SHA-256 Proof-of-Work, a native RubikCoin testnet policy, and local operator tools.**
 
 [![Rust CI](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml/badge.svg)](https://github.com/Senki2009/RubiKChain/actions/workflows/ci.yml)
@@ -22,7 +24,7 @@ exercise them together.
 | [Recorded demonstration](docs/video-demo.md) | A verified **2:36 English walkthrough with narration**: mining, a transfer and restart; MP4 currently distributed separately |
 | [Architecture](docs/architecture.md) | Consensus, storage, networking and website boundaries |
 | [Testing and evidence](docs/testing.md) | Dated results, reproducible commands and observed failures |
-| [Website launch plan](docs/web-launch.md) | Planned .tech website and read-only explorer; no public deployment claimed |
+| [Website deployment](docs/web-launch.md) | Public read-only website, data sources and operating limits |
 
 ## What works today
 

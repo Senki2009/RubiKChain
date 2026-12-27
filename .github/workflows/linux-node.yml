@@ -1,0 +1,23 @@
+name: Linux test node
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  binary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked -p rubik-node --profile dev
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_DEV_INCREMENTAL: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-node
+          path: target/debug/rubik-node
+          retention-days: 1
+          if-no-files-found: error
