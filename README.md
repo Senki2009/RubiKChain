@@ -178,7 +178,7 @@ and reopened every database at height 542 with matching state. The
 [measured results and raw report](docs/network-soak.md#completed-thirty-minute-run--2026-12-16)
 include limits and resource observations.
 
-![English RubickWallet connected to a real local test node](docs/screenshots/wallet-live-desktop-en.png)
+![English RubickWallet connected to a real local test node](docs/screenshots/wallet-live-desktop-en.jpg)
 
 English UI captured on 2026-12-20 from a reopened local demo database at height 202:
 confirmed test transfer and locked mining rewards. Public fixture account; no

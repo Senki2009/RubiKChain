@@ -1,5 +1,24 @@
 # Website and source publication review
 
+## Pre-publication recheck
+
+At `290829a`, the remote advertised only main and no tags. The local history
+check covered 63 commits and 744 file versions. The same known-pattern checks
+found only test URLs and recording filenames. No personal commit email was
+detected. Six PNG versions contained only image chunks. The English wallet
+screenshot was JPEG with no EXIF, XMP or IPTC detected.
+
+The deployed demo returned HTTPS 200 on all four main pages and 403 with
+no-store for mining control and worker reads and a wallet transfer POST.
+All six local public-mode cases passed. npm audit reported zero advisories.
+The workflows now disable persistence of checkout credentials after fetching.
+
+Review DNS contact information separately before sharing the project broadly.
+Domain records can disclose contact details independently of Git visibility.
+Review hosted Actions logs, artifacts and releases separately as well.
+
+## Initial review
+
 Reviewed 26 December 2026. Baseline: `e93cfc77702cdf936c18334141e5f285e69aa8f5`.
 This is a focused engineering review, not an independent audit or a guarantee
 that the repository contains no sensitive information. Repository visibility,
