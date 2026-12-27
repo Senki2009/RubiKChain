@@ -46,9 +46,14 @@ h1 span { color: var(--signal); }
 .construction-lines { color: #b9b8b0; }
 .axis-labels { font-family: var(--font-plex), monospace; font-size: 10px; fill: var(--muted); }
 .cube-faces polygon { transition: fill 240ms ease-out; }
-.rotate-button { position: absolute; bottom: 9px; right: 0; min-height: 44px; border: 0; background: var(--paper); padding: 10px 0 10px 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
-.rotate-button:hover { color: #a52b26; }
-.figure-note { display: block; font-size: 11px; color: var(--muted); padding: 8px 0 16px; }
+.model-frame { position: relative; }
+.assembly-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.assembly-canvas[data-ready=true] { opacity: 1; cursor: grab; pointer-events: auto; touch-action: pinch-zoom; }
+.assembly-canvas:active { cursor: grabbing; }
+.model-tools { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.model-tools button { min-height: 44px; font-size: clamp(11px, 1vw, 14px); display: flex; align-items: center; gap: 6px; }
+.model-tools button:hover { color: #a52b26; }
+.model-tools button:last-child:not(:only-child) { color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
 .layer-controls { display: grid; grid-template-columns: repeat(3,1fr); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .layer-controls button { border: 0; background: transparent; color: var(--muted); padding: 16px 3px; display: flex; align-items: center; justify-content: flex-start; gap: 8px; font-size: 12px; }
 .layer-controls button[aria-pressed="true"] { color: var(--ink); }
@@ -102,7 +107,6 @@ h1 span { color: var(--signal); }
   .secondary-action { font-size: 12px; gap: 5px; }
   .project-status { font-size: 12px; margin-top: 22px; }
   .structure-heading { font-size: 9px; }
-  .figure-note { font-size: 11px; }
   .layer-controls button { font-size: 11px; padding: 16px 0; }
   .layer-description { grid-template-columns: 1fr; gap: 12px; min-height: 180px; }
   .layer-caption { font-size: 14px; }

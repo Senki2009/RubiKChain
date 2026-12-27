@@ -6,3 +6,5 @@ out/
 !.env.example
 playwright-report/
 test-results/
+/art/*.blend
+/art/*.blend[0-9]*
