@@ -1,5 +1,23 @@
 # Website and source publication review
 
+## Rust dependency follow-up
+
+With RustSec database revision `3efcfee55d810116c8a14adfd04077b56cf006b0`,
+the lockfile at `bac7f5c` matched 23 advisories. Updating serde_json to
+1.0.157, snow to 0.9.7 and url to 2.5.9 (including form_urlencoded 1.2.3)
+removed five matches. The remaining 18 version matches require separate review.
+
+- 16 concern hickory-proto 0.25.2, pulled in by libp2p-mdns. Keep mDNS
+  disabled unless needed. One additional match concerns hickory-resolver
+  in the lockfile, absent from the checked Windows normal dependency tree.
+- [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html)
+  concerns the AVX-512 backend. The locked curve25519-dalek 4.1.3 requires
+  nightly for that backend. The tested build uses stable Rust.
+
+The audit still exits nonzero. No advisories are suppressed. The unmaintained
+paste crate is a separate warning. These results concern Rust builds. The
+hosted demonstration serves fixtures without running the Rust node.
+
 ## Pre-publication recheck
 
 At `290829a`, the remote advertised only main and no tags. The local history
