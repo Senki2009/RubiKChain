@@ -15,8 +15,8 @@ removed five matches. The remaining 18 version matches require separate review.
   nightly for that backend. The tested build uses stable Rust.
 
 The audit still exits nonzero. No advisories are suppressed. The unmaintained
-paste crate is a separate warning. These results concern Rust builds. The
-hosted demonstration serves fixtures without running the Rust node.
+paste crate is a separate warning. The [hosted test node](web-launch.md)
+uses stable Rust, with P2P and mDNS disabled and a loopback-only HTTP API.
 
 ## Pre-publication recheck
 

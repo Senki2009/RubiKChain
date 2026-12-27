@@ -13,6 +13,8 @@
 
 ## Start here
 
+Open [block 1](https://rubikchain.tech/explorer/block/1) to inspect its proof of work, then compare it with the [latest blocks](https://rubikchain.tech/explorer). The website reads one running test node. Public writes and peer connections are disabled. Empty blocks are expected when no test transfers are submitted.
+
 RubiKChain explores how nodes recover the same balances and transaction history
 after competing branches, interrupted connections and restarts. The repository
 contains the Rust ledger and node, a Next.js interface, and the tools used to

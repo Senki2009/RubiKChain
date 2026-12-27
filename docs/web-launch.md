@@ -1,9 +1,17 @@
 # Website and .tech launch plan
 
-Status: **public demonstration deployed** at https://rubikchain.tech on
-26 December 2026, from revision `95cc9b9`. All three data panels use explicitly
-labeled synthetic demo data; no live blockchain node is deployed with this site.
-A website launch does not launch mainnet. See the
+The [public website](https://rubikchain.tech) now reads a single isolated
+Rust test node. The initial fixture deployment was replaced on 27 December
+2026. Explorer, wallet and mining use live reads. The node runs the RubikCoin
+test policy with a public fixture miner, no initial allocation and no P2P
+listener. Its API binds loopback. Visitors can inspect test blocks without
+submitting transfers or controlling mining. This is an educational demonstration
+with no monetary value or independent peer consensus.
+
+The Linux development build comes from revision `722263e`. The node runs with
+a 384 MiB memory cap, a 20% CPU quota and a 1 GiB single-file limit. Each
+30-second tick attempts up to 1,024 hashes. Monitor storage and memory before
+these limits are reached. History is not pruned. See the
 [publication review](publication-review.md).
 
 The Ubuntu deployment runs as the dedicated `rubikchain` system user under
@@ -28,11 +36,9 @@ contact privacy must be reviewed separately; site deployment does not hide it.
 - Distribute the verified 2:36 [narrated demonstration](video-demo.md) as a
   standalone MP4 or publish it to the chosen hosting when authorized. An ignored
   local `target/` path is not a public download link.
-- Add a concise GitHub About description and topics that describe implemented
-  components. Add the website field after the HTTPS address works.
-- Decide how reviewers will access the source. The repository is currently
-  private; a domain does not grant repository access. Invite named reviewers or
-  make a separate, deliberate visibility decision before submitting a link.
+- Keep the GitHub About description, topics and HTTPS address current.
+- The [source repository](https://github.com/Senki2009/RubiKChain) is public.
+  Reviewers can inspect the code and CI results without an invitation.
 - Explain the applicant's contribution in their own words, following the
   application requirements; see [project brief](project-brief.md).
 
